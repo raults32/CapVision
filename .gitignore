@@ -46,6 +46,11 @@ reports/model/*
 experiments/*
 !experiments/.gitkeep
 
+# Predicciones operativas y lotes (Fase 7): rutas locales y decisiones sobre
+# fotos posiblemente industriales. Benchmarks: dependen de cada computadora.
+reports/predictions/
+reports/benchmark/
+
 # --- Capturas de prueba de la cámara (Fase 3) ---
 captures/*
 !captures/.gitkeep

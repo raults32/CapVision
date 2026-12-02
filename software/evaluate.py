@@ -309,7 +309,8 @@ def promote_model(run: str = "latest", experiments_dir: Path = config.EXPERIMENT
 
     # Verificar que el modelo se guarda, carga y predice igual antes de promoverlo.
     model = cnn.load_model(exp.best_model_path)
-    probe = np.random.default_rng(config.RANDOM_SEED).integers(0, 256, (4, *cnn.default_input_shape()))
+    # Forma real del modelo (no la de config): la resolución puede haberse cambiado al entrenar.
+    probe = np.random.default_rng(config.RANDOM_SEED).integers(0, 256, (4, *model.input_shape[1:]))
     probe = probe.astype(np.float32)
     tmp_copy = exp.path / "evaluation" / "promotion_check.keras"
     model.save(tmp_copy)

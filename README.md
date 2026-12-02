@@ -78,6 +78,47 @@ Guías académicas: [docs/entrenamiento.md](docs/entrenamiento.md) (épocas, lot
 
 **Experimentos realizados con datos reales:** ninguno.
 
+## Clasificación individual (Fase 7)
+Guía académica: [docs/inferencia.md](docs/inferencia.md). Cubre la diferencia con el entrenamiento, la propagación hacia adelante, la sigmoide, el umbral, la incertidumbre, la clasificación frente a la detección, el rendimiento y la integración con la cámara.
+
+| Estado de la Fase 7 | |
+|---|---|
+| 1. Motor de inferencia implementado | ✅ |
+| 2. Motor de inferencia probado técnicamente | ✅ con un modelo **sintético** (score según el brillo) en carpetas temporales |
+| 3. Modelo entrenado disponible | ❌ `models/modelo_taparroscas.keras` no existe (depende de la Fase 6) |
+| 4. Clasificación real comprobada | ❌ pendiente |
+
+**La Fase 7 no está completa:** el motor funciona, pero no puede clasificar taparroscas reales hasta que exista un modelo entrenado y promovido. Con el proyecto actual, todos los comandos responden `MODELO_NO_DISPONIBLE` y `CLASIFICACIÓN REAL PENDIENTE`.
+
+**Arquitectura de la inferencia:**
+
+```text
+foto ─► validación ─► decodificación (igual que el dataset) ─► prepare_for_model (ROI, pad/crop, tamaño del modelo, BGR→RGB)
+     ─► lote (1, alto, ancho, 3) float32 0-255 ─► CNN (Rescaling…sigmoide) ─► score ─► score ≥ umbral ─► PredictionResult
+```
+
+- `software/model_loader.py` (`ModelLoader`): exige el modelo `.keras` y su `metadata.json` con `trained: true`. Verifica la entrada, la salida sigmoide (None, 1), la capa Rescaling, el mapeo `buenas=1/malas=0` y que el umbral coincida en `metadata.json`, `class_mapping.json` y `evaluation_summary.json`. Carga con `compile=False` y una caché, para no volver a cargar el mismo modelo.
+- `software/predict.py` (`TaparroscaClassifier`): tiene `predict_image(ruta)`, `predict_array(matriz)`, `prepare_input`, `predict_score`, `interpret` e `info`. No carga TensorFlow al importarse y nunca modifica los pesos ni las imágenes.
+- `software/prediction_result.py` (`PredictionResult`): incluye identificador, fecha, imagen, versión del modelo, clase, `score_good`, `score_bad`, umbral, `approved`, estado, tiempos de preprocesamiento, inferencia y total, resolución, advertencias y error. Lo que no puede obtenerse queda en `null`.
+- `software/prediction_logger.py`: historial en `reports/predictions/predictions.csv` y `.jsonl`, sin duplicados ni fotografías. Cada registro está marcado como `prediccion_operativa` (no es evaluación).
+- `software/result_overlay.py`: dibuja sobre una copia de la imagen. Verde = aprobada, rojo = no aprobada, amarillo = requiere revisión, gris = error. Solo marca el borde de la imagen completa, porque la CNN no localiza defectos.
+
+**Modelo, entrada, umbral y mapeo:** se leen del modelo promovido y de sus metadatos, nunca de suposiciones. La resolución sale de `model.input_shape` (hoy la arquitectura usa 128×128×3), la estrategia de aspecto de `metadata.json` (`pad`) y el umbral de `decision_threshold`, elegido con validación en la Fase 6. Como todavía no hay modelo promovido, **no existe un umbral seleccionado**: el `metadata.json` actual es el de la Fase 5 (umbral provisional 0.5, `trained: false`), y el cargador lo rechaza. Regla: `approved = score ≥ umbral` → 1 = buena = **TRUE**; si no, 0 = mala = **FALSE**.
+
+**Estados de inspección:** `APROBADA`, `NO_APROBADA`, `REQUIERE_REVISION` (zona alrededor del umbral, desactivada salvo que la validación la justifique) e `IMAGEN_INVALIDA`, `MODELO_NO_DISPONIBLE` y `ERROR_DE_INFERENCIA`. Los tres últimos no se aprueban, pero tampoco cuentan como defectos confirmados. La CNN binaria no garantiza que la imagen contenga una tapa; la detección de presencia corresponde a la Fase 8.
+
+**Ejemplos de clasificación real:** ninguno todavía (no hay modelo entrenado).
+
+**Benchmark real** (`python -m scripts.benchmark_inference --untrained-architecture --repetitions 100`; Intel Core i5-10210U, CPU; arquitectura de la Fase 5 **sin entrenar**, que tiene el mismo costo de cómputo que la entrenada; imagen de 1280×720):
+
+| ms | media | mediana | p95 | mín | máx |
+|---|---|---|---|---|---|
+| Preprocesamiento | 5.06 | 4.63 | 7.65 | 3.34 | 12.10 |
+| Inferencia | 6.32 | 5.83 | 8.13 | 4.34 | 20.62 |
+| Total por imagen | 11.37 | 10.37 | 17.07 | 7.87 | 24.97 |
+
+La carga del modelo tardó 107 ms y la primera inferencia 98.6 ms. Eso equivale a ≈ 88 imágenes/s de capacidad de **cómputo**, no al ritmo de una línea de producción, porque faltan la cámara, el transporte y los actuadores. Hay que repetir la medición con el modelo entrenado.
+
 ## Estado actual
 | Fase | Estado |
 |---|---|
@@ -87,8 +128,9 @@ Guías académicas: [docs/entrenamiento.md](docs/entrenamiento.md) (épocas, lot
 | Fase 4 – Dataset | **Implementación técnica completada** (captura, importación, metadatos, validación, división y reportes, con pruebas automatizadas). **Pendiente:** validación manual de `collect_dataset` con cámara y **recolección del dataset real**, que hoy está vacío (0 imágenes). |
 | Fase 5 – Construcción de la CNN | **Completada**: arquitectura, compilación, pipeline `tf.data`, aumento de datos, base de entrenamiento, metadatos y pruebas técnicas. |
 | Fase 6 – Entrenamiento y evaluación | **Sistema implementado y probado técnicamente.** **Pendiente:** entrenamiento y evaluación reales (dataset real vacío). |
+| Fase 7 – Clasificación individual | **Motor de inferencia implementado y probado técnicamente** (modelo sintético). **Pendiente:** clasificación real (no hay modelo entrenado). |
 
-Todavía no se ha entrenado ninguna red neuronal.
+Todavía no se ha entrenado ninguna red neuronal, así que no existe ninguna clasificación real de taparroscas.
 
 ## Estructura de archivos
 ```
@@ -100,7 +142,7 @@ Seleccion-de-Taparoscas-con-computo-Bioinspirado/
 │   ├── metadata/.gitkeep         # images.csv: registro de cada imagen (no se sube a Git)
 │   └── splits/.gitkeep           # train/validation/test.csv y split_config.json (no se suben a Git)
 ├── software/
-│   ├── __init__.py
+│   ├── __init__.py               # desactiva oneDNN antes de importar TensorFlow (Fase 7)
 │   ├── config.py                 # rutas, clases, cámara, ROI, dataset y umbrales
 │   ├── camera.py                 # CameraManager: captura con OpenCV (Fase 3)
 │   ├── image_processing.py       # validación, ROI, recorte, redimensionado, BGR→RGB (Fase 3)
@@ -116,7 +158,11 @@ Seleccion-de-Taparoscas-con-computo-Bioinspirado/
 │   ├── evaluate.py               # métricas, matrices, ROC/PR, test protegido, promoción (Fase 6)
 │   ├── threshold_optimizer.py    # barrido y selección del umbral con validación (Fase 6)
 │   ├── error_analysis.py         # CSV de errores, casos dudosos, galería (Fase 6)
-│   ├── predict.py                # interpretación de la salida; inferencia en Fase 7
+│   ├── model_loader.py           # carga y verificación del modelo entrenado (Fase 7)
+│   ├── predict.py                # TaparroscaClassifier: motor de inferencia (Fase 7)
+│   ├── prediction_result.py      # resultado estructurado y estados de inspección (Fase 7)
+│   ├── prediction_logger.py      # historial de predicciones operativas (Fase 7)
+│   ├── result_overlay.py         # superposición del resultado sobre una copia (Fase 7)
 │   └── app.py                    # base documentada – interfaz Tkinter
 ├── experiments/.gitkeep          # una carpeta por entrenamiento (no se sube a Git)
 ├── models/
@@ -125,6 +171,8 @@ Seleccion-de-Taparoscas-con-computo-Bioinspirado/
 │                                 # tras promover: modelo_taparroscas.keras, class_mapping.json, evaluation_summary.json
 ├── reports/
 │   ├── dataset/.gitkeep          # reportes y gráficas del dataset (no se suben a Git)
+│   ├── predictions/              # historial y lotes de predicciones (se crea al usarse; no se sube)
+│   ├── benchmark/                # mediciones de rendimiento (se crea al usarse; no se sube)
 │   └── model/                    # model_summary.txt y model_architecture.json (se versionan)
 ├── scripts/
 │   ├── __init__.py
@@ -138,7 +186,10 @@ Seleccion-de-Taparoscas-con-computo-Bioinspirado/
 │   ├── dataset_report.py         # estadísticas y gráficas
 │   ├── inspect_model.py          # resumen de la arquitectura de la CNN
 │   ├── optimize_threshold.py     # umbral con validación (Fase 6)
-│   └── generate_training_report.py  # reporte y comparación de experimentos (Fase 6)
+│   ├── generate_training_report.py  # reporte y comparación de experimentos (Fase 6)
+│   ├── classify_image.py         # clasificación de una foto (--image/--select/--show/--json) (Fase 7)
+│   ├── classify_folder.py        # clasificación de una carpeta con exportación CSV/JSON (Fase 7)
+│   └── benchmark_inference.py    # medición del tiempo de inferencia (Fase 7)
 ├── tests/
 │   ├── conftest.py               # imágenes sintéticas en carpetas temporales
 │   ├── test_environment.py
@@ -154,14 +205,20 @@ Seleccion-de-Taparoscas-con-computo-Bioinspirado/
 │   ├── test_augmentation.py
 │   ├── test_training.py
 │   ├── test_experiment_manager.py
-│   └── test_evaluation.py
+│   ├── test_evaluation.py
+│   ├── test_model_loader.py
+│   ├── test_predict.py
+│   ├── test_prediction_result.py
+│   ├── test_prediction_logger.py
+│   └── test_batch_classification.py
 ├── docs/
 │   ├── instalacion.md
 │   ├── camara.md
 │   ├── dataset.md
 │   ├── red_neuronal.md           # explicación académica de la CNN
 │   ├── entrenamiento.md          # explicación académica del entrenamiento
-│   └── evaluacion.md             # métricas, umbral y evaluación independiente
+│   ├── evaluacion.md             # métricas, umbral y evaluación independiente
+│   └── inferencia.md             # cómo decide la red sobre una imagen nueva (Fase 7)
 ├── .vscode/                      # intérprete .venv y extensiones recomendadas
 ├── .gitignore
 ├── pytest.ini
@@ -178,6 +235,7 @@ Cambios justificados respecto a las estructuras propuestas:
 - `models/metadata.json` y `reports/model/` se versionan porque son texto pequeño que documenta el modelo; los pesos (`*.keras`) y los registros de entrenamiento no.
 - Los experimentos van en `experiments/` en la raíz, como propone la Fase 6. El modelo promovido se llama `models/modelo_taparroscas.keras`; el nombre `taparroscas_cnn.keras` de la Fase 5 nunca llegó a usarse.
 - `scripts/optimize_threshold.py` y `scripts/generate_training_report.py` reutilizan la lógica de `software/`, que es la que prueban los tests.
+- La Fase 7 añade `software/result_overlay.py` para que la superposición sea reutilizable en la Fase 8, y no crea un `software/camera.py` nuevo: la cámara ya existe desde la Fase 3.
 - Los manifiestos de división incluyen ahora la columna `roi` para que el pipeline recorte la misma región usada al capturar (los manifiestos antiguos sin ella siguen siendo válidos).
 
 ## Dependencias
@@ -233,6 +291,10 @@ python -m pytest -v
 | Evaluación final | `python -m software.evaluate --split test [--promote]` |
 | Reporte / comparación | `python -m scripts.generate_training_report [--compare]` |
 | TensorBoard | `tensorboard --logdir experiments` |
+| Clasificar una foto | `python -m scripts.classify_image --image "C:\Fotos\tapa 001.jpg" [--model models/modelo_taparroscas.keras] [--show] [--json] [--no-log]` |
+| Elegir la foto con un diálogo | `python -m scripts.classify_image --select --show` |
+| Clasificar una carpeta | `python -m scripts.classify_folder --source "C:\Fotos\Taparroscas" [--recursive] [--output-dir ruta]` |
+| Medir el rendimiento | `python -m scripts.benchmark_inference [--image foto.jpg] [--repetitions 200] [--untrained-architecture]` |
 | Pruebas automatizadas | `python -m pytest -v` |
 | Prueba con cámara real | `python -m pytest -m hardware` |
 
@@ -250,7 +312,7 @@ Equipo de desarrollo: Windows 11 (AMD64), Python 3.12.7, 1–2 de diciembre de 2
 
 `python scripts/check_environment.py` → **entorno correcto**: 23 `[OK]` (Python, sistema operativo, entorno virtual, 8 librerías, Tkinter, 10 carpetas y CPU) y 1 `[AVISO]`: sin GPU, que es lo esperado en Windows nativo.
 
-`python -m pytest` → **281 pruebas aprobadas**, 0 fallidas (1 prueba de hardware excluida por defecto):
+`python -m pytest` → **379 pruebas aprobadas**, 0 fallidas (1 prueba de hardware excluida por defecto):
 
 | Archivo | Pruebas | Cubre |
 |---|---|---|
@@ -268,6 +330,13 @@ Equipo de desarrollo: Windows 11 (AMD64), Python 3.12.7, 1–2 de diciembre de 2
 | `test_training.py` | 21 | Hiperparámetros y argumentos, callbacks (configuración y solo `val_loss`), corte ante NaN, mejor época, semillas, verificación previa (dataset válido, sin metadatos, manifiestos vacíos, clase ausente, imagen inválida, fuga), entrenamiento corto real con registro completo, test nunca cargado ni modificado, interrupción y fallo no marcados como completados, prueba técnica |
 | `test_experiment_manager.py` | 8 | Estructura, no sobrescritura, estados, último/completado, comparación, hashes, versiones |
 | `test_evaluation.py` | 20 | Métricas con valores conocidos, métricas no calculables, FP en la matriz, curvas de defectos invertidas, calibración, criterios de umbral, umbral nunca con test, análisis de errores, CSV, galería, criterios de promoción, cadena completa (validación → umbral → test protegido → promoción con versión anterior → reporte), manifiesto modificado |
+| `test_model_loader.py` | 20 | Carga válida (resolución leída del modelo), modelo y metadatos inexistentes, modelo no entrenado y metadatos de la Fase 5 rechazados, mapeo, umbral, archivo, estrategia, entrada y margen incompatibles, umbral contradictorio, JSON dañado, modelo corrupto, formato no `.keras`, sin Rescaling, caché con `compile=False` |
+| `test_predict.py` | 42 | TRUE/FALSE, ruta y matriz equivalentes, rutas con espacios y acentos, preprocesamiento idéntico al del entrenamiento, BGR→RGB, normalización una sola vez, gris y transparencia, imágenes inválidas (inexistente, formato, dañada, vacía, pequeña, NaN, tipo, canales), modelo no disponible o no entrenado, salidas NaN, infinitas, fuera de rango o con forma incorrecta, falta de memoria, límite del umbral, zona de revisión, modelo cargado una vez, pesos y archivos intactos, importación sin TensorFlow, benchmark |
+| `test_prediction_result.py` | 11 | Mapeo de clases, límite del umbral, revisión, errores sin clasificación inventada, estados inválidos, JSON con `null` |
+| `test_prediction_logger.py` | 7 | CSV y JSONL, sin duplicados entre sesiones, desactivable, error de escritura, sin fotos, exportación, separación de la evaluación |
+| `test_batch_classification.py` | 18 | Lote con imágenes válidas, dañadas y otros archivos; recursivo; originales intactos; modelo cargado una vez; sin accuracy; CLI de lote e imagen (JSON, texto, rutas con espacios, código de salida, modelo pendiente, selector cancelado, filtros del diálogo); superposición sobre una copia con el color del estado |
+
+Las pruebas de la Fase 7 usan un modelo **sintético** cuyo score depende solo del brillo; no son evidencia de precisión.
 
 `python -m pytest -m hardware` → 1 aprobada (Fase 3, cámara integrada). Las pruebas del dataset usan imágenes sintéticas en carpetas temporales y nunca escriben en `dataset/`.
 
@@ -286,6 +355,11 @@ Fase 6, con el dataset real **vacío**:
 - `python -m software.evaluate --split validation`, `--split test` y `python -m scripts.optimize_threshold` → `ERROR: No hay experimentos completados` (salida 1).
 - `python -m scripts.generate_training_report --compare` → `No hay experimentos registrados todavía`.
 - Prueba técnica de toda la cadena con un dataset **sintético** temporal (14 tapas por clase, fuera del proyecto): entrenamiento completado, evaluación en validación, umbral congelado, test bloqueado antes de congelar, umbral bloqueado después de test y promoción como `experimental` por tener pocas tapas en test. **Esos números no son métricas del clasificador** y no se reportan como tales.
+
+Fase 7, con el proyecto real (sin modelo entrenado):
+- `python -m scripts.classify_image --image "...\tapa prueba.png"` → `MODELO_NO_DISPONIBLE`, `FALSE (no aprobada por problema operativo; NO es un defecto confirmado)` y `CLASIFICACIÓN REAL PENDIENTE` (salida 1).
+- `--image "C:\no existe\tapa 1.jpg"` → `IMAGEN_INVALIDA: No existe el archivo` y `--image README.md` → `Formato no compatible '.md'` (salida 1).
+- `python -m scripts.benchmark_inference --untrained-architecture --repetitions 100` → ver la tabla de la sección Fase 7. Con oneDNN activado, la inferencia tardaba ≈2 580 ms por imagen.
 
 Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW 1280×720 a ≈10 FPS medidos (abre en 3,1 s); MSMF 1280×720 a ≈30 FPS (abre en 19,6 s).
 
@@ -326,6 +400,15 @@ Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW
 - Fallo corregido gracias a las pruebas: un Ctrl+C antes de la primera época provocaba un error porque Keras aún no había creado el historial.
 - Dependencia añadida: TensorBoard 2.21.0.
 
+### Fase 7 – Clasificación individual (motor de inferencia)
+- `model_loader.py`, `predict.py` (`TaparroscaClassifier`), `prediction_result.py`, `prediction_logger.py` y `result_overlay.py`.
+- Scripts `classify_image` (con `--select`, `--show` y `--json`), `classify_folder` (exporta CSV y JSON) y `benchmark_inference`.
+- Configuración en `config.py`: estados de inspección, margen de revisión (desactivado), validación, historial, visualización y benchmark. La entrada, el umbral, el mapeo y la estrategia se leen del modelo y sus metadatos.
+- **Rendimiento:** las optimizaciones oneDNN de TensorFlow hacían cada inferencia ≈400 veces más lenta en esta CPU (≈2.5 s frente a ≈6 ms). Se desactivan por defecto en `software/__init__.py`.
+- **Corrección en la Fase 6:** `promote_model` verificaba el modelo con la forma de entrada de `config.py`. Ahora usa la del modelo, para no fallar si se entrena con otra resolución.
+- Durante las pruebas se corrigió el orden de las comprobaciones: con el modelo ausente, el lote informaba "imagen inválida" en lugar de "modelo no disponible". Ahora se verifica primero el modelo.
+- La franja de texto de `--show` se coloca encima de la imagen para no tapar la taparrosca.
+
 ## Hoja de ruta
 - [x] Fase 1. Planeación.
 - [x] Fase 2. Entorno de desarrollo.
@@ -333,7 +416,7 @@ Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW
 - [ ] Fase 4. Dataset. *(implementación completa; faltan validación manual y dataset real)*
 - [x] Fase 5. Construcción de la CNN.
 - [ ] Fase 6. Entrenamiento y evaluación.
-- [ ] Fase 7. Clasificación individual.
+- [ ] Fase 7. Clasificación individual. *(motor implementado y probado; falta un modelo entrenado)*
 - [ ] Fase 8. Clasificación en tiempo real.
 - [ ] Fase 9. Interfaz gráfica.
 - [ ] Fase 10. Pruebas finales.
@@ -351,6 +434,10 @@ Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW
 - Con pocas imágenes, una CNN entrenada desde cero puede sobreajustar; la arquitectura es pequeña a propósito, pero solo los datos reales dirán si basta.
 - La estrategia `pad` añade bandas negras; si buenas y malas se capturan con resoluciones u orientaciones distintas, la red podría usar esas bandas como atajo. La ROI cuadrada de las capturas con cámara evita el problema.
 - El entrenamiento usa solo CPU (TensorFlow no usa GPU en Windows nativo).
+- La CNN binaria clasifica la imagen completa: no localiza defectos ni confirma que haya una taparrosca. Un fondo vacío u otro objeto también recibiría un score.
+- El score sigmoide no es una certeza: `calibrated_confidence` queda en `null` mientras no se verifique la calibración.
+- Los conteos de `classify_folder` sobre fotos sin etiqueta no miden exactitud.
+- El tiempo medido es la capacidad de cómputo de la PC, no el ritmo de una línea de producción.
 
 ## Pendientes
 **Validaciones manuales (requieren a una persona frente a la cámara):**
@@ -370,7 +457,12 @@ Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW
 - `python -m scripts.optimize_threshold` y **solo entonces** `python -m software.evaluate --split test --promote`.
 - Documentar en este README las métricas reales de validación y prueba, el umbral elegido y las limitaciones observadas.
 
-**Fase 7 – Clasificación individual** (no iniciada; requiere autorización y un modelo promovido):
-- Cargar `models/modelo_taparroscas.keras` y su `metadata.json` (umbral, preprocesamiento).
-- Clasificar una imagen con `image_processing.prepare_for_model` y `predict.interpret_probability`, sin aumento de datos.
-- Mostrar resultado, score y advertencia si el modelo es `experimental`.
+**Fase 7 – Comprobación real** (cuando exista el modelo promovido):
+- `python -m scripts.classify_image --select --show` con fotos nuevas de tapas buenas y malas que no estén en el dataset, y documentar los ejemplos reales.
+- `python -m scripts.benchmark_inference --image <foto real>` con el modelo entrenado.
+- Decidir con el análisis de errores de validación si se justifica una zona de revisión (`review_margin`).
+
+**Fase 8 – Clasificación en tiempo real** (no iniciada; requiere autorización):
+- Integrar `CameraManager` con `TaparroscaClassifier.predict_array` cargando el modelo una sola vez.
+- Detectar la presencia de una tapa y su estabilidad antes de clasificar; no contar dos veces la misma tapa.
+- Mantener la vista previa fluida, registrar cada inspección y medir el ritmo real del sistema completo.

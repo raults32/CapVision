@@ -117,3 +117,90 @@ def phase6_dataset(tmp_path_factory):
                                defect_type="grieta" if label == "malas" else None)
     write_split(split_records(manager.records), manager.splits_dir, manager.metadata_csv)
     return manager.dataset_dir
+
+
+# ---------------------------------------------------------------------------
+# Fase 7: modelo SINTÉTICO para probar la inferencia
+# ---------------------------------------------------------------------------
+# No es un modelo de taparroscas: su score depende solo del brillo medio
+# (score = sigmoid(10 * brillo_normalizado - 5)). Sirve para comprobar la
+# mecánica (carga, preprocesamiento, umbral, errores), NUNCA como evidencia de
+# precisión. Usa entrada 32x32 a propósito: la inferencia debe leer la
+# resolución del modelo y no suponer 128x128.
+
+TEST_INPUT_SIDE = 32
+TEST_THRESHOLD = 0.6
+
+
+def build_brightness_model(side: int = TEST_INPUT_SIDE, rescaling: bool = True):
+    import keras
+
+    inputs = keras.Input((side, side, 3), name="imagen_rgb")
+    x = keras.layers.Rescaling(1.0 / 255, name="normalizacion")(inputs) if rescaling else inputs
+    x = keras.layers.GlobalAveragePooling2D(name="gap")(x)
+    out = keras.layers.Dense(1, activation="sigmoid", name="prob_buena")(x)
+    model = keras.Model(inputs, out)
+    model.get_layer("prob_buena").set_weights([np.full((3, 1), 10.0 / 3, np.float32), np.array([-5.0], np.float32)])
+    return model
+
+
+def inference_metadata(model_file: str = "modelo_taparroscas.keras", **overrides) -> dict:
+    meta = {
+        "model_name": "taparroscas_cnn",
+        "architecture_version": "prueba",
+        "experiment_id": "run_prueba_sintetica",
+        "input": {"height": TEST_INPUT_SIDE, "width": TEST_INPUT_SIDE, "channels": 3, "color_order": "RGB"},
+        "class_mapping": {"buenas": 1, "malas": 0},
+        "preprocessing": {"aspect_strategy": "pad"},
+        "decision_threshold": TEST_THRESHOLD,
+        "threshold_status": "max_fpr",
+        "states": ["construido", "compilado", "entrenado", "validado"],
+        "trained": True,
+        "validated": True,
+        "model_file": model_file,
+        "model_status": "experimental",
+    }
+    meta.update(overrides)
+    return meta
+
+
+@pytest.fixture(scope="session")
+def brightness_model_file(tmp_path_factory):
+    path = tmp_path_factory.mktemp("modelo_sintetico") / "modelo_taparroscas.keras"
+    build_brightness_model().save(path)
+    return path
+
+
+@pytest.fixture
+def inference_model(tmp_path, brightness_model_file):
+    """Fábrica: copia el modelo sintético a ``tmp/models`` con metadatos modificables."""
+    import json
+    import shutil
+
+    from software.model_loader import clear_cache
+
+    clear_cache()
+
+    def _make(companions: bool = True, **meta_overrides):
+        folder = tmp_path / "models"
+        folder.mkdir(exist_ok=True)
+        target = folder / "modelo_taparroscas.keras"
+        shutil.copy2(brightness_model_file, target)
+        meta = inference_metadata(**meta_overrides)
+        (folder / "metadata.json").write_text(json.dumps(meta), encoding="utf-8")
+        if companions:
+            (folder / "class_mapping.json").write_text(json.dumps(
+                {"class_mapping": {"buenas": 1, "malas": 0}, "threshold": meta["decision_threshold"]}), encoding="utf-8")
+            (folder / "evaluation_summary.json").write_text(json.dumps(
+                {"experiment_id": meta.get("experiment_id"), "threshold": meta["decision_threshold"]}), encoding="utf-8")
+        return target
+
+    yield _make
+    clear_cache()
+
+
+def gray_image(value: int, width: int = 320, height: int = 240) -> np.ndarray:
+    """Imagen BGR de brillo uniforme con un poco de textura (alto = 'buena' para el modelo sintético)."""
+    rng = np.random.default_rng(value)
+    noise = rng.integers(-8, 9, (height, width, 3))
+    return np.clip(value + noise, 0, 255).astype(np.uint8)

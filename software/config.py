@@ -239,3 +239,55 @@ NEAR_THRESHOLD_MARGIN: float = 0.10        # |score - umbral| menor = caso dudos
 PROMOTION_MIN_TEST_CAPS_PER_CLASS: int = SPLIT_RECOMMENDED_GROUPS_PER_CLASS
 PROMOTION_MAX_DEFECT_APPROVAL_RATE: float = MAX_DEFECT_APPROVAL_RATE
 PROMOTION_MIN_GOOD_RECALL: float = 0.80
+
+# ---------------------------------------------------------------------------
+# Inferencia y clasificación individual (Fase 7)
+# ---------------------------------------------------------------------------
+# La resolución de entrada, el mapeo de clases, la estrategia de aspecto y el
+# umbral NO se configuran aquí: se leen del modelo promovido y de sus metadatos
+# (models/metadata.json). Así la inferencia no puede contradecir al entrenamiento.
+
+# Estados de inspección. Solo los tres primeros son predicciones del modelo;
+# los demás son problemas operativos (la decisión es no aprobar, pero NO se
+# cuentan como defectos confirmados).
+STATUS_APPROVED: str = "APROBADA"
+STATUS_REJECTED: str = "NO_APROBADA"
+STATUS_REVIEW: str = "REQUIERE_REVISION"
+STATUS_INVALID_IMAGE: str = "IMAGEN_INVALIDA"
+STATUS_MODEL_UNAVAILABLE: str = "MODELO_NO_DISPONIBLE"
+STATUS_INFERENCE_ERROR: str = "ERROR_DE_INFERENCIA"
+PREDICTION_STATUSES: tuple[str, ...] = (STATUS_APPROVED, STATUS_REJECTED, STATUS_REVIEW)
+OPERATIONAL_ERROR_STATUSES: tuple[str, ...] = (
+    STATUS_INVALID_IMAGE, STATUS_MODEL_UNAVAILABLE, STATUS_INFERENCE_ERROR,
+)
+
+# Zona de incertidumbre: |score - umbral| < margen -> REQUIERE_REVISION.
+# DESACTIVADA (None) por defecto: solo debe activarse si los resultados de
+# validación de la Fase 6 lo justifican (p. ej. errores concentrados cerca del
+# umbral). Los metadatos del modelo pueden definirla con "review_margin".
+REVIEW_MARGIN: float | None = None
+
+# Validación de imágenes en inferencia. Por debajo de este lado mínimo la
+# imagen se rechaza; por debajo de la entrada de la red solo se advierte.
+INFERENCE_MIN_SIDE: int = 32
+INFERENCE_QUALITY_CHECKS: bool = True       # brillo y enfoque (umbrales de la Fase 4)
+
+# Historial de predicciones operativas (NO son resultados de evaluación).
+PREDICTIONS_DIR: Path = REPORTS_DIR / "predictions"
+PREDICTIONS_CSV: Path = PREDICTIONS_DIR / "predictions.csv"
+PREDICTIONS_JSONL: Path = PREDICTIONS_DIR / "predictions.jsonl"
+PREDICTION_LOG_ENABLED: bool = True
+BENCHMARK_DIR: Path = REPORTS_DIR / "benchmark"
+
+# Visualización (colores BGR de OpenCV).
+DISPLAY_MAX_SIDE: int = 900                 # la copia mostrada se reduce si es mayor
+DISPLAY_COLORS: dict[str, tuple[int, int, int]] = {
+    STATUS_APPROVED: (60, 170, 40),          # verde
+    STATUS_REJECTED: (40, 40, 220),          # rojo
+    STATUS_REVIEW: (0, 200, 230),            # amarillo
+    "otro": (140, 140, 140),                 # gris: error o resultado no disponible
+}
+
+# Medición del rendimiento.
+BENCHMARK_WARMUP: int = 5
+BENCHMARK_REPETITIONS: int = 50
