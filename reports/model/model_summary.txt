@@ -1,0 +1,58 @@
+Modelo: taparroscas_cnn (arquitectura v1.0)
+TensorFlow 2.22.0 / Keras 3.15.1
+Entrada: (None, 128, 128, 3)   Salida: (None, 1)
+Mapeo de clases: {'buenas': 1, 'malas': 0} (salida = P(buena))
+Umbral provisional: 0.5
+
+Model: "taparroscas_cnn"
+┌─────────────────────────────────┬────────────────────────┬───────────────┐
+│ Layer (type)                    │ Output Shape           │       Param # │
+├─────────────────────────────────┼────────────────────────┼───────────────┤
+│ imagen_rgb (InputLayer)         │ (None, 128, 128, 3)    │             0 │
+├─────────────────────────────────┼────────────────────────┼───────────────┤
+│ normalizacion (Rescaling)       │ (None, 128, 128, 3)    │             0 │
+├─────────────────────────────────┼────────────────────────┼───────────────┤
+│ conv1 (Conv2D)                  │ (None, 128, 128, 32)   │           896 │
+├─────────────────────────────────┼────────────────────────┼───────────────┤
+│ maxpool1 (MaxPooling2D)         │ (None, 64, 64, 32)     │             0 │
+├─────────────────────────────────┼────────────────────────┼───────────────┤
+│ conv2 (Conv2D)                  │ (None, 64, 64, 64)     │        18,496 │
+├─────────────────────────────────┼────────────────────────┼───────────────┤
+│ maxpool2 (MaxPooling2D)         │ (None, 32, 32, 64)     │             0 │
+├─────────────────────────────────┼────────────────────────┼───────────────┤
+│ conv3 (Conv2D)                  │ (None, 32, 32, 128)    │        73,856 │
+├─────────────────────────────────┼────────────────────────┼───────────────┤
+│ maxpool3 (MaxPooling2D)         │ (None, 16, 16, 128)    │             0 │
+├─────────────────────────────────┼────────────────────────┼───────────────┤
+│ gap (GlobalAveragePooling2D)    │ (None, 128)            │             0 │
+├─────────────────────────────────┼────────────────────────┼───────────────┤
+│ densa (Dense)                   │ (None, 64)             │         8,256 │
+├─────────────────────────────────┼────────────────────────┼───────────────┤
+│ dropout (Dropout)               │ (None, 64)             │             0 │
+├─────────────────────────────────┼────────────────────────┼───────────────┤
+│ prob_buena (Dense)              │ (None, 1)              │            65 │
+└─────────────────────────────────┴────────────────────────┴───────────────┘
+ Total params: 101,569 (396.75 KB)
+ Trainable params: 101,569 (396.75 KB)
+ Non-trainable params: 0 (0.00 B)
+
+
+capa           tipo                     salida                 activ.     params
+imagen_rgb     InputLayer               (None, 128, 128, 3)    -               0
+normalizacion  Rescaling                (None, 128, 128, 3)    -               0
+conv1          Conv2D                   (None, 128, 128, 32)   relu          896
+maxpool1       MaxPooling2D             (None, 64, 64, 32)     -               0
+conv2          Conv2D                   (None, 64, 64, 64)     relu       18,496
+maxpool2       MaxPooling2D             (None, 32, 32, 64)     -               0
+conv3          Conv2D                   (None, 32, 32, 128)    relu       73,856
+maxpool3       MaxPooling2D             (None, 16, 16, 128)    -               0
+gap            GlobalAveragePooling2D   (None, 128)            -               0
+densa          Dense                    (None, 64)             relu        8,256
+dropout        Dropout                  (None, 64)             -               0
+prob_buena     Dense                    (None, 1)              sigmoid        65
+
+Parámetros entrenables: 101,569
+Parámetros no entrenables: 0
+Total: 101,569 (teórico 101,569)
+Dispositivos: CPU:0
+Estado: construido y compilado; NO entrenado.

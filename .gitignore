@@ -36,6 +36,13 @@ dataset/splits/*
 # --- Reportes generados ---
 reports/dataset/*
 !reports/dataset/.gitkeep
+# Reportes de la arquitectura (Fase 5): se versionan el resumen y el JSON
+reports/model/*
+!reports/model/.gitkeep
+!reports/model/model_summary.txt
+!reports/model/model_architecture.json
+# Registros de entrenamiento (Fase 6)
+reports/training/
 
 # --- Capturas de prueba de la cámara (Fase 3) ---
 captures/*
@@ -44,6 +51,7 @@ captures/*
 # --- Modelos neuronales y artefactos de entrenamiento ---
 models/*
 !models/.gitkeep
+!models/metadata.json
 *.h5
 *.hdf5
 *.keras

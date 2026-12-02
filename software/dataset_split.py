@@ -40,7 +40,9 @@ from software import config
 from software.dataset_manager import write_bytes_atomic
 
 SPLIT_NAMES: tuple[str, ...] = ("train", "validation", "test")
-SPLIT_FIELDS = ["image_id", "relative_path", "label", "class_id", "cap_id", "lot_id", "group_id"]
+# "roi" (x,y,w,h o vacío) permite al pipeline de la CNN recortar la misma región
+# usada al capturar. Manifiestos antiguos sin esta columna siguen siendo válidos.
+SPLIT_FIELDS = ["image_id", "relative_path", "label", "class_id", "cap_id", "lot_id", "group_id", "roi"]
 
 
 class SplitError(RuntimeError):
@@ -227,6 +229,7 @@ def split_records(
                 "cap_id": record["cap_id"],
                 "lot_id": record["lot_id"],
                 "group_id": gid,
+                "roi": record.get("roi", ""),
             })
 
     problems = check_leakage(assignments, records)

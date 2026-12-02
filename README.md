@@ -25,7 +25,35 @@ Guía completa de captura, importación, etiquetado, validación y división: [d
 
 ## Arquitectura
 Cámara -> OpenCV (captura y preprocesamiento) -> CNN (inferencia) -> decisión binaria -> interfaz y registro.
-Usar iluminación estable y soporte fijo. Empezar con una tapa por inspección; evitar clasificar el fondo y contar repetidamente la misma tapa. Evaluar matriz de confusión, defectuosas aprobadas, buenas rechazadas y latencia. Comparar una CNN pequeña con aprendizaje por transferencia si es necesario.
+Usar iluminación estable y soporte fijo. Empezar con una tapa por inspección; evitar clasificar el fondo y contar repetidamente la misma tapa. Evaluar matriz de confusión, defectuosas aprobadas, buenas rechazadas y latencia.
+
+## Red neuronal convolucional (Fase 5)
+CNN propia, sin modelos preentrenados, construida con la API funcional de Keras en [`software/model.py`](software/model.py). Explicación académica completa (neurona, convolución, ReLU, pooling, sigmoide, BCE, Adam, retropropagación, sobreajuste y relación con la visión biológica): [docs/red_neuronal.md](docs/red_neuronal.md).
+
+| Capa | Salida | Parámetros |
+|---|---|---|
+| Entrada RGB | 128×128×3 | 0 |
+| Rescaling 1/255 (única normalización) | 128×128×3 | 0 |
+| Conv2D 32 3×3 ReLU + MaxPool 2×2 | 64×64×32 | 896 |
+| Conv2D 64 3×3 ReLU + MaxPool 2×2 | 32×32×64 | 18 496 |
+| Conv2D 128 3×3 ReLU + MaxPool 2×2 | 16×16×128 | 73 856 |
+| GlobalAveragePooling2D | 128 | 0 |
+| Dense 64 ReLU | 64 | 8 256 |
+| Dropout 0.3 | 64 | 0 |
+| Dense 1 Sigmoid → P(buena) | 1 | 65 |
+| **Total (todos entrenables)** | | **101 569** |
+
+**Clasificación binaria:** la salida es la probabilidad de que la tapa sea **buena (1)**; `p ≥ DECISION_THRESHOLD` (0.5, provisional) → aprobada. Compilación: Adam (lr 0.001), entropía cruzada binaria y métricas `accuracy`, `precision`, `recall`, `auc`, `tp`, `tn`, `fp`, `fn`. **FP = tapa mala aprobada (error crítico)**; FN = tapa buena rechazada.
+
+**Pipeline de datos** ([`software/data_pipeline.py`](software/data_pipeline.py)): lee los manifiestos `train/validation/test.csv` de la Fase 4 sin crear divisiones nuevas; valida columnas, etiquetas, `class_id`, duplicados, rutas, ROI y archivos; verifica que no haya fuga entre conjuntos; carga con OpenCV, recorta la ROI si existe, hace la imagen cuadrada **sin deformarla** (`pad` con bandas negras por defecto, o `crop`), redimensiona a 128×128 y convierte a RGB. Mezcla solo `train`; lotes + `prefetch`. El mismo preprocesamiento (`image_processing.prepare_for_model`) servirá para la inferencia.
+
+**Aumento de datos** ([`software/augmentation.py`](software/augmentation.py)), solo en entrenamiento: rotación ±14°, traslación ±5 %, zoom ±10 %, brillo ±10 %, contraste ±10 %. Sin espejos (invertirían textos impresos), sin ruido, desenfoque ni borrado de regiones (podrían ocultar o fabricar defectos). Desactivado en validación, prueba e inferencia.
+
+**Parámetros configurables** (`software/config.py`): `IMAGE_WIDTH`, `IMAGE_HEIGHT`, `IMAGE_CHANNELS`, `BATCH_SIZE`, `LEARNING_RATE`, `EPOCHS`, `DROPOUT_RATE`, `RANDOM_SEED`, `DECISION_THRESHOLD`, `CONV_FILTERS`, `DENSE_UNITS`, `ASPECT_STRATEGY`, `AUG_*`, rutas `MODEL_PATH`, `REPORTS_PATH`, `TRAIN/VALIDATION/TEST_SPLIT_PATH` y parámetros de callbacks.
+
+**Entrenamiento** ([`software/train.py`](software/train.py)): semillas, verificación previa del dataset, pesos de clase calculados con `train`, callbacks `EarlyStopping`, `ModelCheckpoint`, `ReduceLROnPlateau`, `CSVLogger` (y `TensorBoard` opcional) que monitorean solo `val_*`. `test` se lee únicamente para comprobar que no haya fuga. El entrenamiento completo está **reservado para la Fase 6**; hoy solo se ejecuta la prueba técnica.
+
+**Estado del modelo:** construido ✅ · compilado ✅ · probado técnicamente ✅ · **entrenado ❌ · validado ❌**. No existe ningún archivo de pesos; `models/metadata.json` describe la arquitectura, el mapeo, el preprocesamiento y el umbral provisional, con `"trained": false`. El modelo final se guardará en formato `.keras` como `models/taparroscas_cnn.keras` (nombre protegido: un modelo sin entrenar no puede guardarse con él).
 
 ## Estado actual
 | Fase | Estado |
@@ -34,7 +62,8 @@ Usar iluminación estable y soporte fijo. Empezar con una tapa por inspección; 
 | Fase 2 – Entorno de desarrollo | Completada |
 | Fase 3 – Cámara | Implementada y probada automáticamente; captura real verificada con la cámara integrada. **Pendiente:** validación manual de la vista previa en vivo, los controles de teclado y el montaje físico. |
 | Fase 4 – Dataset | **Implementación técnica completada** (captura, importación, metadatos, validación, división y reportes, con pruebas automatizadas). **Pendiente:** validación manual de `collect_dataset` con cámara y **recolección del dataset real**, que hoy está vacío (0 imágenes). |
-| Fase 5 – Construcción de la CNN | No iniciada |
+| Fase 5 – Construcción de la CNN | **Completada**: arquitectura, compilación, pipeline `tf.data`, aumento de datos, base de entrenamiento, metadatos y pruebas técnicas. |
+| Fase 6 – Entrenamiento y evaluación | No iniciada (requiere el dataset real dividido) |
 
 Todavía no se ha entrenado ninguna red neuronal.
 
@@ -55,11 +84,18 @@ Seleccion-de-Taparoscas-con-computo-Bioinspirado/
 │   ├── dataset_manager.py        # DatasetManager: altas, importación, metadatos, correcciones (Fase 4)
 │   ├── dataset_validator.py      # integridad, consistencia y calidad orientativa (Fase 4)
 │   ├── dataset_split.py          # división 70/15/15 sin fuga de datos (Fase 4)
-│   ├── train.py                  # base documentada – entrenamiento
-│   ├── predict.py                # base documentada – inferencia
+│   ├── model.py                  # arquitectura, compilación, verificación y metadatos de la CNN (Fase 5)
+│   ├── data_pipeline.py          # manifiestos -> tf.data, sin fuga ni doble normalización (Fase 5)
+│   ├── augmentation.py           # aumento de datos solo para entrenamiento (Fase 5)
+│   ├── train.py                  # prueba técnica y base del entrenamiento (Fase 5/6)
+│   ├── predict.py                # interpretación de la salida; inferencia en Fase 7
 │   └── app.py                    # base documentada – interfaz Tkinter
-├── models/.gitkeep               # modelos entrenados (no se suben a Git)
-├── reports/dataset/.gitkeep      # reportes y gráficas generados (no se suben a Git)
+├── models/
+│   ├── .gitkeep                  # modelos y checkpoints (no se suben a Git)
+│   └── metadata.json             # metadatos del modelo (sí se versiona; sin pesos)
+├── reports/
+│   ├── dataset/.gitkeep          # reportes y gráficas del dataset (no se suben a Git)
+│   └── model/                    # model_summary.txt y model_architecture.json (se versionan)
 ├── scripts/
 │   ├── __init__.py
 │   ├── check_environment.py      # verificación del entorno
@@ -69,7 +105,8 @@ Seleccion-de-Taparoscas-con-computo-Bioinspirado/
 │   ├── edit_dataset.py           # corrección de etiquetas y asignación de cap_id/lote
 │   ├── validate_dataset.py       # validación del dataset
 │   ├── split_dataset.py          # generación de los manifiestos de división
-│   └── dataset_report.py         # estadísticas y gráficas
+│   ├── dataset_report.py         # estadísticas y gráficas
+│   └── inspect_model.py          # resumen de la arquitectura de la CNN
 ├── tests/
 │   ├── conftest.py               # imágenes sintéticas en carpetas temporales
 │   ├── test_environment.py
@@ -79,11 +116,16 @@ Seleccion-de-Taparoscas-con-computo-Bioinspirado/
 │   ├── test_dataset_validator.py
 │   ├── test_dataset_split.py
 │   ├── test_dataset_report.py
-│   └── test_collect_dataset.py
+│   ├── test_collect_dataset.py
+│   ├── test_model.py
+│   ├── test_data_pipeline.py
+│   ├── test_augmentation.py
+│   └── test_training.py
 ├── docs/
 │   ├── instalacion.md
 │   ├── camara.md
-│   └── dataset.md
+│   ├── dataset.md
+│   └── red_neuronal.md           # explicación académica de la CNN
 ├── .vscode/                      # intérprete .venv y extensiones recomendadas
 ├── .gitignore
 ├── pytest.ini
@@ -97,9 +139,11 @@ Cambios justificados respecto a las estructuras propuestas:
 - `software/dataset_split.py` separa la lógica de división del script para poder probarla.
 - `scripts/edit_dataset.py` es la vía segura para corregir etiquetas y asignar `cap_id`/lote a imágenes importadas; sin ella, esas imágenes no podrían entrar en la división.
 - `tests/conftest.py`, `tests/test_dataset_report.py` y `tests/test_collect_dataset.py` cubren el reporte y la lógica de teclado de la recolección.
+- `models/metadata.json` y `reports/model/` se versionan porque son texto pequeño que documenta el modelo; los pesos (`*.keras`) y los registros de entrenamiento no.
+- Los manifiestos de división incluyen ahora la columna `roi` para que el pipeline recorte la misma región usada al capturar (los manifiestos antiguos sin ella siguen siendo válidos).
 
 ## Dependencias
-Python **3.12.7** (64 bits). Versiones exactas en [requirements.txt](requirements.txt). La Fase 4 no añadió dependencias.
+Python **3.12.7** (64 bits). Versiones exactas en [requirements.txt](requirements.txt). Las Fases 4 y 5 no añadieron dependencias. `pydot`, Graphviz y `tensorboard` son **opcionales** (diagrama de la red y TensorBoard) y no están instalados.
 
 | Librería | Versión | Uso |
 |---|---|---|
@@ -108,7 +152,7 @@ Python **3.12.7** (64 bits). Versiones exactas en [requirements.txt](requirement
 | OpenCV (`opencv-python`) | 5.1.0.95 | Cámara, decodificación y calidad de imágenes |
 | NumPy | 2.5.5 | Arreglos de imágenes |
 | Pillow | 13.0.0 | Lectura/escritura de imágenes, integración con Tkinter |
-| Scikit-learn | 1.9.1 | Métricas (Fase 5 en adelante) |
+| Scikit-learn | 1.9.1 | Métricas de evaluación (Fase 6) |
 | Matplotlib | 3.11.2 | Gráficas del reporte del dataset |
 | pytest | 9.2.0 | Pruebas automatizadas |
 | Tkinter | Tk 8.6 | Interfaz futura (incluido con Python, no se instala con pip) |
@@ -142,6 +186,8 @@ python -m pytest -v
 | Validar | `python -m scripts.validate_dataset` |
 | Dividir 70/15/15 | `python -m scripts.split_dataset [--seed 42] [--group-by lot]` |
 | Reporte y gráficas | `python -m scripts.dataset_report` |
+| Inspeccionar la CNN | `python -m scripts.inspect_model` |
+| Prueba técnica de entrenamiento | `python -m software.train --smoke-test` |
 | Pruebas automatizadas | `python -m pytest -v` |
 | Prueba con cámara real | `python -m pytest -m hardware` |
 
@@ -157,13 +203,13 @@ Controles de `collect_dataset`: **B** buena · **M** mala · **1–8** tipo de d
 ## Resultados reales de las comprobaciones
 Equipo de desarrollo: Windows 11 (AMD64), Python 3.12.7, 1 de diciembre de 2026.
 
-`python scripts/check_environment.py` → **entorno correcto**: 21 `[OK]` (Python, sistema operativo, entorno virtual, 7 librerías, Tkinter, 9 carpetas y CPU) y 1 `[AVISO]`: sin GPU, que es lo esperado en Windows nativo.
+`python scripts/check_environment.py` → **entorno correcto**: 22 `[OK]` (Python, sistema operativo, entorno virtual, 7 librerías, Tkinter, 10 carpetas y CPU) y 1 `[AVISO]`: sin GPU, que es lo esperado en Windows nativo.
 
-`python -m pytest` → **162 pruebas aprobadas**, 0 fallidas (1 prueba de hardware excluida por defecto):
+`python -m pytest` → **242 pruebas aprobadas**, 0 fallidas (1 prueba de hardware excluida por defecto):
 
 | Archivo | Pruebas | Cubre |
 |---|---|---|
-| `test_environment.py` | 29 | Dependencias, Tkinter, carpetas, rutas, mapeo de clases, operaciones básicas |
+| `test_environment.py` | 30 | Dependencias, Tkinter, carpetas, rutas, mapeo de clases, operaciones básicas |
 | `test_camera.py` | 26 | CameraManager con cámara simulada |
 | `test_image_processing.py` | 30 | Validación, ROI, recorte, redimensionado, color |
 | `test_dataset_manager.py` | 32 | Carpetas, guardado por clase, nombres únicos, metadatos, importación (duplicados, corruptas, vacías, simulación, subcarpetas), corrección de etiquetas con reversión, errores de escritura, estadísticas, dataset vacío |
@@ -171,6 +217,10 @@ Equipo de desarrollo: Windows 11 (AMD64), Python 3.12.7, 1 de diciembre de 2026.
 | `test_dataset_split.py` | 18 | Reproducibilidad, independencia, sin fuga por `cap_id`/lote/duplicados, estratificación, pocas tapas, dataset vacío, pendientes, escritura y lectura |
 | `test_dataset_report.py` | 2 | Dataset vacío sin estadísticas inventadas; gráficas |
 | `test_collect_dataset.py` | 7 | Teclas B/M/N/R/U/Q/1-8, confirmación de deshacer, foto guardada sin superposiciones |
+| `test_model.py` | 27 | Dimensiones, 101 569 parámetros, capas y activaciones, compilación, métricas con buenas=positiva, forward sigmoide finita, backward sin NaN, guardar/cargar, nombre final protegido, metadatos, interpretación del umbral |
+| `test_data_pipeline.py` | 32 | Manifiestos inválidos o vacíos, mapeo explícito, fuga entre conjuntos, RGB, `pad`/`crop` sin deformar, ROI, imágenes corruptas, lotes, normalización una sola vez, orden fijo en validación, igualdad con la ruta de inferencia, pesos de clase |
+| `test_augmentation.py` | 10 | Sin espejos por defecto, desactivado en inferencia, rango y forma, transformaciones suaves, etiquetas intactas, límites |
+| `test_training.py` | 10 | Hiperparámetros, rutas, callbacks solo con `val_*`, semillas, prueba técnica con dataset vacío (sintético) y con imágenes temporales, verificación previa, CLI sin entrenamiento completo |
 
 `python -m pytest -m hardware` → 1 aprobada (Fase 3, cámara integrada). Las pruebas del dataset usan imágenes sintéticas en carpetas temporales y nunca escriben en `dataset/`.
 
@@ -179,6 +229,11 @@ Herramientas ejecutadas sobre el dataset real (vacío):
 - `split_dataset`: rechaza dividir porque el dataset está vacío (comportamiento esperado).
 - `dataset_report`: `dataset_empty: true`, sin gráficas.
 - `import_dataset --dry-run` con 3 imágenes sintéticas, 1 dañada y 1 de texto: 3 aceptadas, 1 omitida y 1 rechazada, sin copiar nada.
+
+Fase 5 (CPU, sin GPU):
+- `python -m scripts.inspect_model` → 101 569 parámetros (101 569 entrenables, 0 no entrenables), igual al cálculo teórico; forward de prueba con salida 2×1 finita en [0, 1]; diagrama omitido porque pydot/Graphviz no están instalados.
+- `python -m software.train --smoke-test` → datos **sintéticos** (el dataset real está vacío); 10/10 tensores de pesos cambiaron tras 2 pasos; pérdida finita; callbacks y guardado/carga de un modelo temporal correctos; `models/metadata.json` escrito con estado *construido, compilado, probado técnicamente*. **Estos números no son métricas del modelo.**
+- `python -m software.train` sin `--smoke-test` → se niega a entrenar (reservado para la Fase 6).
 
 Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW 1280×720 a ≈10 FPS medidos (abre en 3,1 s); MSMF 1280×720 a ≈30 FPS (abre en 19,6 s).
 
@@ -205,18 +260,24 @@ Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW
 - Scripts `collect_dataset`, `import_dataset`, `edit_dataset`, `validate_dataset`, `split_dataset` y `dataset_report` (JSON + 4 gráficas con paleta apta para daltonismo).
 - Fallo de diseño corregido durante las pruebas: al agrupar por lote, la primera versión rechazaba los lotes con tapas buenas y malas, que es lo normal en un lote. Ahora se reparten lotes completos y las contradicciones se detectan por taparrosca y por foto idéntica.
 
+### Fase 5 – Construcción de la CNN
+- `model.py`: CNN funcional 128×128×3 → 3 bloques Conv/MaxPool → GAP → Dense 64 → Dropout 0.3 → sigmoide (101 569 parámetros), compilada con Adam y BCE, verificación técnica de la salida, metadatos y guardado `.keras` protegido.
+- `data_pipeline.py`: manifiestos de la Fase 4 → `tf.data`, con validación exhaustiva, detección de fuga, recorte de ROI, cuadrado sin deformar y normalización solo dentro del modelo.
+- `augmentation.py`: aumento suave y configurable, solo para entrenamiento.
+- `train.py` (prueba técnica y base de la Fase 6), `predict.interpret_probability`, `scripts/inspect_model.py` y `docs/red_neuronal.md`.
+- Resolución de entrada cambiada de 224 (provisional) a 128×128; se añadió la columna `roi` a los manifiestos de división.
+
 ## Hoja de ruta
-- [x] Fase 1. Planeación, alcance y arquitectura.
-- [x] Fase 2. Configurar Python, entorno virtual y dependencias.
-- [ ] Fase 3. Probar cámara y montaje de iluminación. *(implementación completa; falta validación manual)*
-- [ ] Fase 4. Recolectar, etiquetar, validar y dividir el dataset. *(implementación completa; faltan validación manual y dataset real)*
-- [ ] Fase 5. Construir y entrenar la CNN y guardar modelo y metadatos.
-- [ ] Fase 6. Evaluar con imágenes independientes y ajustar el umbral en validación.
-- [ ] Fase 7. Implementar inferencia sobre imágenes nuevas.
-- [ ] Fase 8. Integrar captura en vivo y evitar inspecciones duplicadas.
-- [ ] Fase 9. Crear interfaz de escritorio, indicadores y contadores.
-- [ ] Fase 10. Validar el prototipo con tapas reales, medir errores y latencia.
-- [ ] Fase 11. Documentar instalación, resultados y limitaciones.
+- [x] Fase 1. Planeación.
+- [x] Fase 2. Entorno de desarrollo.
+- [ ] Fase 3. Cámara. *(implementación completa; falta validación manual)*
+- [ ] Fase 4. Dataset. *(implementación completa; faltan validación manual y dataset real)*
+- [x] Fase 5. Construcción de la CNN.
+- [ ] Fase 6. Entrenamiento y evaluación.
+- [ ] Fase 7. Clasificación individual.
+- [ ] Fase 8. Clasificación en tiempo real.
+- [ ] Fase 9. Interfaz gráfica.
+- [ ] Fase 10. Pruebas finales.
 
 ## Limitaciones
 - Los umbrales de brillo, enfoque y casi duplicados son orientativos; deben calibrarse con fotos reales del montaje.
@@ -224,6 +285,10 @@ Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW
 - Las imágenes importadas no tienen ROI y su fecha es la de modificación del archivo.
 - La búsqueda de casi duplicados es O(n²); para miles de imágenes puede tardar (opción `--no-similar`).
 - La herramienta de recolección es una ventana de OpenCV, no la interfaz definitiva.
+- La CNN no está entrenada: no hay ninguna métrica de desempeño. Las salidas actuales son ≈0.5 para cualquier imagen.
+- Con pocas imágenes, una CNN entrenada desde cero puede sobreajustar; la arquitectura es pequeña a propósito, pero solo los datos reales dirán si basta.
+- La estrategia `pad` añade bandas negras; si buenas y malas se capturan con resoluciones u orientaciones distintas, la red podría usar esas bandas como atajo. La ROI cuadrada de las capturas con cámara evita el problema.
+- El entrenamiento usa solo CPU (TensorFlow no usa GPU en Windows nativo).
 
 ## Pendientes
 **Validaciones manuales (requieren a una persona frente a la cámara):**
@@ -237,8 +302,9 @@ Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW
 - Asignar `cap_id` y lote a las imágenes importadas; revisar advertencias con `validate_dataset`.
 - Generar la división con `split_dataset` y el reporte con `dataset_report`.
 
-**Fase 5 – Construcción de la CNN** (no iniciada; requiere autorización y un dataset real dividido):
-- Cargar las imágenes desde `train.csv`, `validation.csv` y `test.csv`, aplicando el recorte de la ROI de forma consistente para capturas e importaciones.
-- Definir el preprocesamiento definitivo (tamaño, normalización) y guardarlo junto al modelo con el mapeo de clases y el umbral.
-- Aplicar *data augmentation* solo al conjunto de entrenamiento.
-- Comparar una CNN pequeña con aprendizaje por transferencia; medir con validación y reservar prueba para la evaluación final.
+**Fase 6 – Entrenamiento y evaluación** (requiere autorización y un dataset real dividido):
+- Ejecutar `train_model` con el dataset real y revisar curvas de pérdida de entrenamiento y validación.
+- Ajustar hiperparámetros y el umbral de decisión usando **solo validación**, priorizando pocos falsos positivos (malas aprobadas).
+- Evaluar **una sola vez** en `test`: matriz de confusión, precisión, recall, AUC, FP y FN.
+- Guardar el modelo entrenado como `models/taparroscas_cnn.keras` y actualizar `models/metadata.json` (estado entrenado/validado, umbral final).
+- Revisar errores para detectar atajos (fondo, iluminación, bandas de relleno).

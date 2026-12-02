@@ -1,0 +1,56 @@
+{
+  "model_name": "taparroscas_cnn",
+  "architecture_version": "1.0",
+  "input": {
+    "height": 128,
+    "width": 128,
+    "channels": 3,
+    "color_order": "RGB"
+  },
+  "class_mapping": {
+    "buenas": 1,
+    "malas": 0
+  },
+  "positive_class": "buenas",
+  "output_activation": "sigmoid",
+  "output_meaning": "probabilidad de que la taparrosca sea buena (clase 1)",
+  "preprocessing": {
+    "function": "software.image_processing.prepare_for_model",
+    "steps": [
+      "recorte de ROI si existe",
+      "cuadrado sin deformar (pad)",
+      "redimensionado a 128x128 (INTER_AREA al reducir)",
+      "BGR -> RGB"
+    ],
+    "aspect_strategy": "pad",
+    "dtype_input": "uint8 0-255 convertido a float32"
+  },
+  "normalization": "capa Rescaling(1/255) dentro del modelo (una sola vez)",
+  "decision_threshold": 0.5,
+  "threshold_status": "provisional (se ajustará con validación en la Fase 6)",
+  "states": [
+    "construido",
+    "compilado",
+    "probado_tecnicamente"
+  ],
+  "trained": false,
+  "validated": false,
+  "parameters": {
+    "trainable": 101569,
+    "non_trainable": 0,
+    "total": 101569
+  },
+  "model_file": null,
+  "production_format": ".keras",
+  "tensorflow_version": "2.22.0",
+  "keras_version": "3.15.1",
+  "updated": "2026-12-01T23:40:38",
+  "augmentation": [
+    "aug_rotacion",
+    "aug_traslacion",
+    "aug_zoom",
+    "aug_brillo",
+    "aug_contraste"
+  ],
+  "notes": "Modelo no entrenado: no existe archivo de pesos."
+}

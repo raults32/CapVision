@@ -1,0 +1,1005 @@
+{
+  "summary": {
+    "name": "taparroscas_cnn",
+    "input_shape": "(None, 128, 128, 3)",
+    "output_shape": "(None, 1)",
+    "layers": [
+      {
+        "name": "imagen_rgb",
+        "type": "InputLayer",
+        "output_shape": "(None, 128, 128, 3)",
+        "activation": "-",
+        "params": 0
+      },
+      {
+        "name": "normalizacion",
+        "type": "Rescaling",
+        "output_shape": "(None, 128, 128, 3)",
+        "activation": "-",
+        "params": 0
+      },
+      {
+        "name": "conv1",
+        "type": "Conv2D",
+        "output_shape": "(None, 128, 128, 32)",
+        "activation": "relu",
+        "params": 896
+      },
+      {
+        "name": "maxpool1",
+        "type": "MaxPooling2D",
+        "output_shape": "(None, 64, 64, 32)",
+        "activation": "-",
+        "params": 0
+      },
+      {
+        "name": "conv2",
+        "type": "Conv2D",
+        "output_shape": "(None, 64, 64, 64)",
+        "activation": "relu",
+        "params": 18496
+      },
+      {
+        "name": "maxpool2",
+        "type": "MaxPooling2D",
+        "output_shape": "(None, 32, 32, 64)",
+        "activation": "-",
+        "params": 0
+      },
+      {
+        "name": "conv3",
+        "type": "Conv2D",
+        "output_shape": "(None, 32, 32, 128)",
+        "activation": "relu",
+        "params": 73856
+      },
+      {
+        "name": "maxpool3",
+        "type": "MaxPooling2D",
+        "output_shape": "(None, 16, 16, 128)",
+        "activation": "-",
+        "params": 0
+      },
+      {
+        "name": "gap",
+        "type": "GlobalAveragePooling2D",
+        "output_shape": "(None, 128)",
+        "activation": "-",
+        "params": 0
+      },
+      {
+        "name": "densa",
+        "type": "Dense",
+        "output_shape": "(None, 64)",
+        "activation": "relu",
+        "params": 8256
+      },
+      {
+        "name": "dropout",
+        "type": "Dropout",
+        "output_shape": "(None, 64)",
+        "activation": "-",
+        "params": 0
+      },
+      {
+        "name": "prob_buena",
+        "type": "Dense",
+        "output_shape": "(None, 1)",
+        "activation": "sigmoid",
+        "params": 65
+      }
+    ],
+    "parameters": {
+      "trainable": 101569,
+      "non_trainable": 0,
+      "total": 101569
+    },
+    "expected_parameters": 101569,
+    "devices": [
+      "CPU:0"
+    ],
+    "gpu_available": false,
+    "tensorflow_version": "2.22.0",
+    "keras_version": "3.15.1",
+    "class_mapping": {
+      "buenas": 1,
+      "malas": 0
+    },
+    "decision_threshold": 0.5,
+    "state": [
+      "construido",
+      "compilado"
+    ],
+    "forward_check": {
+      "batch_shape": [
+        2,
+        128,
+        128,
+        3
+      ],
+      "output_finite_in_0_1": true,
+      "note": "modelo SIN entrenar: las probabilidades no son clasificaciones"
+    }
+  },
+  "keras_config": {
+    "module": "keras.src.models.functional",
+    "class_name": "Functional",
+    "config": {
+      "name": "taparroscas_cnn",
+      "trainable": true,
+      "layers": [
+        {
+          "module": "keras.layers",
+          "class_name": "InputLayer",
+          "config": {
+            "batch_shape": [
+              null,
+              128,
+              128,
+              3
+            ],
+            "dtype": "float32",
+            "sparse": false,
+            "ragged": false,
+            "name": "imagen_rgb",
+            "optional": false
+          },
+          "registered_name": null,
+          "name": "imagen_rgb",
+          "inbound_nodes": []
+        },
+        {
+          "module": "keras.layers",
+          "class_name": "Rescaling",
+          "config": {
+            "name": "normalizacion",
+            "trainable": true,
+            "dtype": {
+              "module": "keras",
+              "class_name": "DTypePolicy",
+              "config": {
+                "name": "float32"
+              },
+              "registered_name": null
+            },
+            "scale": 0.00392156862745098,
+            "offset": 0.0
+          },
+          "registered_name": null,
+          "build_config": {
+            "input_shape": [
+              null,
+              128,
+              128,
+              3
+            ]
+          },
+          "name": "normalizacion",
+          "inbound_nodes": [
+            {
+              "args": [
+                {
+                  "class_name": "__keras_tensor__",
+                  "config": {
+                    "shape": [
+                      null,
+                      128,
+                      128,
+                      3
+                    ],
+                    "dtype": "float32",
+                    "keras_history": [
+                      "imagen_rgb",
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ],
+              "kwargs": {}
+            }
+          ]
+        },
+        {
+          "module": "keras.layers",
+          "class_name": "Conv2D",
+          "config": {
+            "name": "conv1",
+            "trainable": true,
+            "dtype": {
+              "module": "keras",
+              "class_name": "DTypePolicy",
+              "config": {
+                "name": "float32"
+              },
+              "registered_name": null
+            },
+            "filters": 32,
+            "kernel_size": [
+              3,
+              3
+            ],
+            "strides": [
+              1,
+              1
+            ],
+            "padding": "same",
+            "data_format": "channels_last",
+            "dilation_rate": [
+              1,
+              1
+            ],
+            "groups": 1,
+            "activation": "relu",
+            "use_bias": true,
+            "kernel_initializer": {
+              "module": "keras.initializers",
+              "class_name": "GlorotUniform",
+              "config": {
+                "seed": null,
+                "input_axes": null,
+                "output_axes": null
+              },
+              "registered_name": null
+            },
+            "bias_initializer": {
+              "module": "keras.initializers",
+              "class_name": "Zeros",
+              "config": {},
+              "registered_name": null
+            },
+            "kernel_regularizer": null,
+            "bias_regularizer": null,
+            "activity_regularizer": null,
+            "kernel_constraint": null,
+            "bias_constraint": null
+          },
+          "registered_name": null,
+          "build_config": {
+            "input_shape": [
+              null,
+              128,
+              128,
+              3
+            ]
+          },
+          "name": "conv1",
+          "inbound_nodes": [
+            {
+              "args": [
+                {
+                  "class_name": "__keras_tensor__",
+                  "config": {
+                    "shape": [
+                      null,
+                      128,
+                      128,
+                      3
+                    ],
+                    "dtype": "float32",
+                    "keras_history": [
+                      "normalizacion",
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ],
+              "kwargs": {}
+            }
+          ]
+        },
+        {
+          "module": "keras.layers",
+          "class_name": "MaxPooling2D",
+          "config": {
+            "name": "maxpool1",
+            "trainable": true,
+            "dtype": {
+              "module": "keras",
+              "class_name": "DTypePolicy",
+              "config": {
+                "name": "float32"
+              },
+              "registered_name": null
+            },
+            "pool_size": [
+              2,
+              2
+            ],
+            "padding": "valid",
+            "strides": [
+              2,
+              2
+            ],
+            "data_format": "channels_last"
+          },
+          "registered_name": null,
+          "name": "maxpool1",
+          "inbound_nodes": [
+            {
+              "args": [
+                {
+                  "class_name": "__keras_tensor__",
+                  "config": {
+                    "shape": [
+                      null,
+                      128,
+                      128,
+                      32
+                    ],
+                    "dtype": "float32",
+                    "keras_history": [
+                      "conv1",
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ],
+              "kwargs": {}
+            }
+          ]
+        },
+        {
+          "module": "keras.layers",
+          "class_name": "Conv2D",
+          "config": {
+            "name": "conv2",
+            "trainable": true,
+            "dtype": {
+              "module": "keras",
+              "class_name": "DTypePolicy",
+              "config": {
+                "name": "float32"
+              },
+              "registered_name": null
+            },
+            "filters": 64,
+            "kernel_size": [
+              3,
+              3
+            ],
+            "strides": [
+              1,
+              1
+            ],
+            "padding": "same",
+            "data_format": "channels_last",
+            "dilation_rate": [
+              1,
+              1
+            ],
+            "groups": 1,
+            "activation": "relu",
+            "use_bias": true,
+            "kernel_initializer": {
+              "module": "keras.initializers",
+              "class_name": "GlorotUniform",
+              "config": {
+                "seed": null,
+                "input_axes": null,
+                "output_axes": null
+              },
+              "registered_name": null
+            },
+            "bias_initializer": {
+              "module": "keras.initializers",
+              "class_name": "Zeros",
+              "config": {},
+              "registered_name": null
+            },
+            "kernel_regularizer": null,
+            "bias_regularizer": null,
+            "activity_regularizer": null,
+            "kernel_constraint": null,
+            "bias_constraint": null
+          },
+          "registered_name": null,
+          "build_config": {
+            "input_shape": [
+              null,
+              64,
+              64,
+              32
+            ]
+          },
+          "name": "conv2",
+          "inbound_nodes": [
+            {
+              "args": [
+                {
+                  "class_name": "__keras_tensor__",
+                  "config": {
+                    "shape": [
+                      null,
+                      64,
+                      64,
+                      32
+                    ],
+                    "dtype": "float32",
+                    "keras_history": [
+                      "maxpool1",
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ],
+              "kwargs": {}
+            }
+          ]
+        },
+        {
+          "module": "keras.layers",
+          "class_name": "MaxPooling2D",
+          "config": {
+            "name": "maxpool2",
+            "trainable": true,
+            "dtype": {
+              "module": "keras",
+              "class_name": "DTypePolicy",
+              "config": {
+                "name": "float32"
+              },
+              "registered_name": null
+            },
+            "pool_size": [
+              2,
+              2
+            ],
+            "padding": "valid",
+            "strides": [
+              2,
+              2
+            ],
+            "data_format": "channels_last"
+          },
+          "registered_name": null,
+          "name": "maxpool2",
+          "inbound_nodes": [
+            {
+              "args": [
+                {
+                  "class_name": "__keras_tensor__",
+                  "config": {
+                    "shape": [
+                      null,
+                      64,
+                      64,
+                      64
+                    ],
+                    "dtype": "float32",
+                    "keras_history": [
+                      "conv2",
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ],
+              "kwargs": {}
+            }
+          ]
+        },
+        {
+          "module": "keras.layers",
+          "class_name": "Conv2D",
+          "config": {
+            "name": "conv3",
+            "trainable": true,
+            "dtype": {
+              "module": "keras",
+              "class_name": "DTypePolicy",
+              "config": {
+                "name": "float32"
+              },
+              "registered_name": null
+            },
+            "filters": 128,
+            "kernel_size": [
+              3,
+              3
+            ],
+            "strides": [
+              1,
+              1
+            ],
+            "padding": "same",
+            "data_format": "channels_last",
+            "dilation_rate": [
+              1,
+              1
+            ],
+            "groups": 1,
+            "activation": "relu",
+            "use_bias": true,
+            "kernel_initializer": {
+              "module": "keras.initializers",
+              "class_name": "GlorotUniform",
+              "config": {
+                "seed": null,
+                "input_axes": null,
+                "output_axes": null
+              },
+              "registered_name": null
+            },
+            "bias_initializer": {
+              "module": "keras.initializers",
+              "class_name": "Zeros",
+              "config": {},
+              "registered_name": null
+            },
+            "kernel_regularizer": null,
+            "bias_regularizer": null,
+            "activity_regularizer": null,
+            "kernel_constraint": null,
+            "bias_constraint": null
+          },
+          "registered_name": null,
+          "build_config": {
+            "input_shape": [
+              null,
+              32,
+              32,
+              64
+            ]
+          },
+          "name": "conv3",
+          "inbound_nodes": [
+            {
+              "args": [
+                {
+                  "class_name": "__keras_tensor__",
+                  "config": {
+                    "shape": [
+                      null,
+                      32,
+                      32,
+                      64
+                    ],
+                    "dtype": "float32",
+                    "keras_history": [
+                      "maxpool2",
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ],
+              "kwargs": {}
+            }
+          ]
+        },
+        {
+          "module": "keras.layers",
+          "class_name": "MaxPooling2D",
+          "config": {
+            "name": "maxpool3",
+            "trainable": true,
+            "dtype": {
+              "module": "keras",
+              "class_name": "DTypePolicy",
+              "config": {
+                "name": "float32"
+              },
+              "registered_name": null
+            },
+            "pool_size": [
+              2,
+              2
+            ],
+            "padding": "valid",
+            "strides": [
+              2,
+              2
+            ],
+            "data_format": "channels_last"
+          },
+          "registered_name": null,
+          "name": "maxpool3",
+          "inbound_nodes": [
+            {
+              "args": [
+                {
+                  "class_name": "__keras_tensor__",
+                  "config": {
+                    "shape": [
+                      null,
+                      32,
+                      32,
+                      128
+                    ],
+                    "dtype": "float32",
+                    "keras_history": [
+                      "conv3",
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ],
+              "kwargs": {}
+            }
+          ]
+        },
+        {
+          "module": "keras.layers",
+          "class_name": "GlobalAveragePooling2D",
+          "config": {
+            "name": "gap",
+            "trainable": true,
+            "dtype": {
+              "module": "keras",
+              "class_name": "DTypePolicy",
+              "config": {
+                "name": "float32"
+              },
+              "registered_name": null
+            },
+            "data_format": "channels_last",
+            "keepdims": false
+          },
+          "registered_name": null,
+          "name": "gap",
+          "inbound_nodes": [
+            {
+              "args": [
+                {
+                  "class_name": "__keras_tensor__",
+                  "config": {
+                    "shape": [
+                      null,
+                      16,
+                      16,
+                      128
+                    ],
+                    "dtype": "float32",
+                    "keras_history": [
+                      "maxpool3",
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ],
+              "kwargs": {}
+            }
+          ]
+        },
+        {
+          "module": "keras.layers",
+          "class_name": "Dense",
+          "config": {
+            "name": "densa",
+            "trainable": true,
+            "dtype": {
+              "module": "keras",
+              "class_name": "DTypePolicy",
+              "config": {
+                "name": "float32"
+              },
+              "registered_name": null
+            },
+            "units": 64,
+            "activation": "relu",
+            "use_bias": true,
+            "kernel_initializer": {
+              "module": "keras.initializers",
+              "class_name": "GlorotUniform",
+              "config": {
+                "seed": null,
+                "input_axes": null,
+                "output_axes": null
+              },
+              "registered_name": null
+            },
+            "bias_initializer": {
+              "module": "keras.initializers",
+              "class_name": "Zeros",
+              "config": {},
+              "registered_name": null
+            },
+            "kernel_regularizer": null,
+            "bias_regularizer": null,
+            "kernel_constraint": null,
+            "bias_constraint": null,
+            "quantization_config": null
+          },
+          "registered_name": null,
+          "build_config": {
+            "input_shape": [
+              null,
+              128
+            ]
+          },
+          "name": "densa",
+          "inbound_nodes": [
+            {
+              "args": [
+                {
+                  "class_name": "__keras_tensor__",
+                  "config": {
+                    "shape": [
+                      null,
+                      128
+                    ],
+                    "dtype": "float32",
+                    "keras_history": [
+                      "gap",
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ],
+              "kwargs": {}
+            }
+          ]
+        },
+        {
+          "module": "keras.layers",
+          "class_name": "Dropout",
+          "config": {
+            "name": "dropout",
+            "trainable": true,
+            "dtype": {
+              "module": "keras",
+              "class_name": "DTypePolicy",
+              "config": {
+                "name": "float32"
+              },
+              "registered_name": null
+            },
+            "rate": 0.3,
+            "seed": null,
+            "noise_shape": null
+          },
+          "registered_name": null,
+          "name": "dropout",
+          "inbound_nodes": [
+            {
+              "args": [
+                {
+                  "class_name": "__keras_tensor__",
+                  "config": {
+                    "shape": [
+                      null,
+                      64
+                    ],
+                    "dtype": "float32",
+                    "keras_history": [
+                      "densa",
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ],
+              "kwargs": {
+                "training": false
+              }
+            }
+          ]
+        },
+        {
+          "module": "keras.layers",
+          "class_name": "Dense",
+          "config": {
+            "name": "prob_buena",
+            "trainable": true,
+            "dtype": {
+              "module": "keras",
+              "class_name": "DTypePolicy",
+              "config": {
+                "name": "float32"
+              },
+              "registered_name": null
+            },
+            "units": 1,
+            "activation": "sigmoid",
+            "use_bias": true,
+            "kernel_initializer": {
+              "module": "keras.initializers",
+              "class_name": "GlorotUniform",
+              "config": {
+                "seed": null,
+                "input_axes": null,
+                "output_axes": null
+              },
+              "registered_name": null
+            },
+            "bias_initializer": {
+              "module": "keras.initializers",
+              "class_name": "Zeros",
+              "config": {},
+              "registered_name": null
+            },
+            "kernel_regularizer": null,
+            "bias_regularizer": null,
+            "kernel_constraint": null,
+            "bias_constraint": null,
+            "quantization_config": null
+          },
+          "registered_name": null,
+          "build_config": {
+            "input_shape": [
+              null,
+              64
+            ]
+          },
+          "name": "prob_buena",
+          "inbound_nodes": [
+            {
+              "args": [
+                {
+                  "class_name": "__keras_tensor__",
+                  "config": {
+                    "shape": [
+                      null,
+                      64
+                    ],
+                    "dtype": "float32",
+                    "keras_history": [
+                      "dropout",
+                      0,
+                      0
+                    ]
+                  }
+                }
+              ],
+              "kwargs": {}
+            }
+          ]
+        }
+      ],
+      "input_layers": [
+        "imagen_rgb",
+        0,
+        0
+      ],
+      "output_layers": [
+        "prob_buena",
+        0,
+        0
+      ]
+    },
+    "registered_name": "Functional",
+    "build_config": {
+      "input_shape": null
+    },
+    "compile_config": {
+      "optimizer": {
+        "module": "keras.optimizers",
+        "class_name": "Adam",
+        "config": {
+          "name": "adam",
+          "learning_rate": 0.0010000000474974513,
+          "weight_decay": null,
+          "clipnorm": null,
+          "global_clipnorm": null,
+          "clipvalue": null,
+          "use_ema": false,
+          "ema_momentum": 0.99,
+          "ema_overwrite_frequency": null,
+          "loss_scale_factor": null,
+          "gradient_accumulation_steps": null,
+          "beta_1": 0.9,
+          "beta_2": 0.999,
+          "epsilon": 1e-07,
+          "amsgrad": false
+        },
+        "registered_name": null
+      },
+      "loss": {
+        "module": "keras.losses",
+        "class_name": "BinaryCrossentropy",
+        "config": {
+          "name": "binary_crossentropy",
+          "reduction": "sum_over_batch_size",
+          "from_logits": false,
+          "label_smoothing": 0.0,
+          "axis": -1
+        },
+        "registered_name": null
+      },
+      "loss_weights": null,
+      "metrics": [
+        {
+          "module": "keras.metrics",
+          "class_name": "BinaryAccuracy",
+          "config": {
+            "name": "accuracy",
+            "dtype": "float32",
+            "threshold": 0.5
+          },
+          "registered_name": null
+        },
+        {
+          "module": "keras.metrics",
+          "class_name": "Precision",
+          "config": {
+            "name": "precision",
+            "dtype": "float32",
+            "thresholds": 0.5,
+            "top_k": null,
+            "class_id": null
+          },
+          "registered_name": null
+        },
+        {
+          "module": "keras.metrics",
+          "class_name": "Recall",
+          "config": {
+            "name": "recall",
+            "dtype": "float32",
+            "thresholds": 0.5,
+            "top_k": null,
+            "class_id": null
+          },
+          "registered_name": null
+        },
+        {
+          "module": "keras.metrics",
+          "class_name": "AUC",
+          "config": {
+            "name": "auc",
+            "dtype": "float32",
+            "num_thresholds": 200,
+            "curve": "ROC",
+            "summation_method": "interpolation",
+            "multi_label": false,
+            "num_labels": null,
+            "label_weights": null,
+            "from_logits": false
+          },
+          "registered_name": null
+        },
+        {
+          "module": "keras.metrics",
+          "class_name": "TruePositives",
+          "config": {
+            "name": "tp",
+            "dtype": "float32",
+            "thresholds": 0.5
+          },
+          "registered_name": null
+        },
+        {
+          "module": "keras.metrics",
+          "class_name": "TrueNegatives",
+          "config": {
+            "name": "tn",
+            "dtype": "float32",
+            "thresholds": 0.5
+          },
+          "registered_name": null
+        },
+        {
+          "module": "keras.metrics",
+          "class_name": "FalsePositives",
+          "config": {
+            "name": "fp",
+            "dtype": "float32",
+            "thresholds": 0.5
+          },
+          "registered_name": null
+        },
+        {
+          "module": "keras.metrics",
+          "class_name": "FalseNegatives",
+          "config": {
+            "name": "fn",
+            "dtype": "float32",
+            "thresholds": 0.5
+          },
+          "registered_name": null
+        }
+      ],
+      "weighted_metrics": null,
+      "run_eagerly": false,
+      "steps_per_execution": 1,
+      "jit_compile": false
+    }
+  }
+}

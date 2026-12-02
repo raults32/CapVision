@@ -5,8 +5,9 @@ Las imágenes se manejan como arreglos NumPy en el formato de OpenCV:
 
 Principios:
 - Ninguna función modifica la imagen recibida; siempre se devuelve una nueva.
-- No se aplica normalización ni filtros: el preprocesamiento definitivo de la
-  CNN se decidirá y documentará al construir el modelo.
+- No se aplica normalización ni filtros. La normalización a [0, 1] la realiza
+  la capa ``Rescaling`` DENTRO del modelo (Fase 5), así que aquí nunca se divide
+  entre 255 (normalizar dos veces dejaría los valores en [0, 0.004]).
 """
 
 from __future__ import annotations
@@ -127,17 +128,74 @@ def bgr_to_rgb(image: np.ndarray) -> np.ndarray:
     return cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
 
+ASPECT_STRATEGIES = ("pad", "crop")
+
+
+def parse_roi(text: str | None) -> Rect | None:
+    """Convierte ``"x,y,w,h"`` (formato de los metadatos) en ``Rect``; vacío -> ``None``."""
+    if text is None or not str(text).strip():
+        return None
+    parts = str(text).split(",")
+    if len(parts) != 4:
+        raise ValueError(f"ROI inválida '{text}': se esperaba 'x,y,ancho,alto'.")
+    try:
+        x, y, w, h = (int(float(v)) for v in parts)
+    except ValueError as exc:
+        raise ValueError(f"ROI inválida '{text}': contiene valores no numéricos.") from exc
+    if w <= 0 or h <= 0 or x < 0 or y < 0:
+        raise ValueError(f"ROI inválida '{text}': coordenadas negativas o tamaño nulo.")
+    return x, y, w, h
+
+
+def make_square(image: np.ndarray, strategy: str = config.ASPECT_STRATEGY) -> np.ndarray:
+    """Lleva la imagen a proporción 1:1 SIN deformarla.
+
+    - ``"pad"``: añade bandas negras centradas (letterbox). No se pierde ningún
+      píxel; la banda es igual para ambas clases, por lo que no aporta
+      información de la etiqueta siempre que todas las fotos tengan la misma
+      orientación y resolución.
+    - ``"crop"``: recorta el cuadrado central. Se pierden los bordes; útil
+      cuando la tapa siempre está centrada.
+    """
+    validate_image(image)
+    if strategy not in ASPECT_STRATEGIES:
+        raise ValueError(f"Estrategia de aspecto desconocida '{strategy}'. Use {ASPECT_STRATEGIES}.")
+    height, width = image.shape[:2]
+    if height == width:
+        return image.copy()
+    side_max, side_min = max(height, width), min(height, width)
+    if strategy == "crop":
+        x = (width - side_min) // 2
+        y = (height - side_min) // 2
+        return image[y:y + side_min, x:x + side_min].copy()
+    top = (side_max - height) // 2
+    left = (side_max - width) // 2
+    return cv2.copyMakeBorder(
+        image, top, side_max - height - top, left, side_max - width - left,
+        cv2.BORDER_CONSTANT, value=0,
+    )
+
+
 def prepare_for_model(
     image: np.ndarray,
     roi: Rect | None = None,
     size: tuple[int, int] = config.IMAGE_SIZE,
+    aspect_strategy: str = config.ASPECT_STRATEGY,
 ) -> np.ndarray:
-    """Prepara una imagen como entrada PROVISIONAL de un modelo.
+    """Preprocesamiento CANÓNICO de la CNN (entrenamiento, validación, prueba e inferencia).
 
-    Pasos: recorte opcional de la ROI -> redimensionado a ``size`` -> RGB.
-    Devuelve ``uint8`` en [0, 255] SIN normalizar; la normalización definitiva
-    se decidirá al construir la CNN.
+    Pasos:
+    1. Recorte de la ROI si se proporciona (la ROI del proyecto ya es cuadrada).
+    2. Si la región no es cuadrada: ``make_square`` (``pad`` o ``crop``), para no
+       deformar la taparrosca al redimensionar.
+    3. Redimensionado a ``size = (alto, ancho)`` (``INTER_AREA`` al reducir).
+    4. Conversión BGR -> RGB.
+
+    Devuelve ``uint8`` en [0, 255] SIN normalizar: la capa ``Rescaling(1/255)``
+    del modelo hace la normalización una sola vez.
     """
     validate_image(image)
     region = crop_roi(image, roi) if roi is not None else image
+    if size[0] == size[1] and region.shape[0] != region.shape[1]:
+        region = make_square(region, aspect_strategy)
     return bgr_to_rgb(resize_image(region, size))

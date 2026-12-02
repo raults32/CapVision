@@ -40,6 +40,7 @@ REQUIRED_DIRECTORIES: tuple[Path, ...] = (
     MODELS_DIR,
     CAPTURES_DIR,
     DATASET_REPORTS_DIR,
+    REPORTS_DIR / "model",   # reportes de la CNN (Fase 5)
 )
 
 # ---------------------------------------------------------------------------
@@ -68,18 +69,24 @@ CLASS_DIRS: dict[str, Path] = {"buenas": GOOD_DIR, "malas": BAD_DIR}
 # o aprendizaje por transferencia. Se ajustarán en las fases de dataset,
 # entrenamiento y evaluación con datos reales. No deben considerarse finales.
 
-IMAGE_SIZE: tuple[int, int] = (224, 224)   # PROVISIONAL: resolución de entrada (alto, ancho)
-IMAGE_CHANNELS: int = 3                    # PROVISIONAL: imágenes a color (RGB)
+IMAGE_WIDTH: int = 128                     # entrada de la CNN (Fase 5); configurable
+IMAGE_HEIGHT: int = 128
+IMAGE_CHANNELS: int = 3                    # imágenes a color (RGB)
+IMAGE_SIZE: tuple[int, int] = (IMAGE_HEIGHT, IMAGE_WIDTH)   # (alto, ancho), derivado
 BATCH_SIZE: int = 32                       # PROVISIONAL
-EPOCHS: int = 20                           # PROVISIONAL
-LEARNING_RATE: float = 1e-3                # PROVISIONAL
-RANDOM_SEED: int = 42                      # PROVISIONAL: reproducibilidad de divisiones
+EPOCHS: int = 30                           # PROVISIONAL: máximo; EarlyStopping puede detener antes
+LEARNING_RATE: float = 0.001               # PROVISIONAL: tasa de aprendizaje de Adam
+DROPOUT_RATE: float = 0.3                  # PROVISIONAL
+RANDOM_SEED: int = 42                      # reproducibilidad (división, mezcla, pesos iniciales)
 SPLIT_RATIOS: dict[str, float] = {         # PROVISIONAL: propuesta 70/15/15 del README
     "train": 0.70,
     "validation": 0.15,
     "test": 0.15,
 }
-CONFIDENCE_THRESHOLD: float = 0.5          # PROVISIONAL: se ajustará con el conjunto de validación
+# Umbral de decisión: probabilidad >= umbral -> "buenas" (1). PROVISIONAL: se
+# ajustará en la Fase 6 usando SOLO el conjunto de validación (nunca test).
+DECISION_THRESHOLD: float = 0.5
+CONFIDENCE_THRESHOLD: float = DECISION_THRESHOLD   # alias de compatibilidad (Fases 2-4)
 
 # Extensiones de imagen aceptadas en el dataset (WEBP solo si OpenCV puede
 # decodificarlo; la instalación actual sí puede).
@@ -147,7 +154,7 @@ DEFAULT_DEFECT: dict[str, str] = {"buenas": "no_aplica", "malas": "sin_determina
 
 # Validación de imágenes: umbrales ORIENTATIVOS. Solo generan advertencias;
 # ninguna imagen se elimina automáticamente.
-MIN_IMAGE_WIDTH: int = 224                 # PROVISIONAL: igual a la entrada prevista de la CNN
+MIN_IMAGE_WIDTH: int = 224                 # PROVISIONAL: margen sobre la entrada de la CNN (128 px)
 MIN_IMAGE_HEIGHT: int = 224
 BRIGHTNESS_MIN: float = 40.0               # brillo medio (0-255) por debajo = posible subexposición
 BRIGHTNESS_MAX: float = 215.0              # brillo medio por encima = posible sobreexposición
@@ -161,3 +168,52 @@ SPLIT_RECOMMENDED_GROUPS_PER_CLASS: int = 20  # por debajo se advierte
 
 # Meta orientativa de recolección (no garantiza ninguna precisión).
 TARGET_IMAGES_PER_CLASS: tuple[int, int] = (200, 500)
+
+# ---------------------------------------------------------------------------
+# Red neuronal convolucional (Fase 5)
+# ---------------------------------------------------------------------------
+
+# Manifiestos de la división (generados en la Fase 4; no se crean otros).
+TRAIN_SPLIT_PATH: Path = SPLITS_DIR / "train.csv"
+VALIDATION_SPLIT_PATH: Path = SPLITS_DIR / "validation.csv"
+TEST_SPLIT_PATH: Path = SPLITS_DIR / "test.csv"
+
+# Modelo. MODEL_PATH es el nombre reservado para el modelo FINAL entrenado
+# (formato nativo .keras). Un modelo sin entrenar nunca se guarda con ese nombre.
+MODEL_NAME: str = "taparroscas_cnn"
+MODEL_ARCHITECTURE_VERSION: str = "1.0"
+MODEL_PATH: Path = MODELS_DIR / f"{MODEL_NAME}.keras"
+MODEL_METADATA_PATH: Path = MODELS_DIR / "metadata.json"
+EXPERIMENTS_DIR: Path = MODELS_DIR / "experiments"      # checkpoints por corrida (fuera de Git)
+
+# Reportes del modelo y del entrenamiento.
+REPORTS_PATH: Path = REPORTS_DIR
+MODEL_REPORTS_DIR: Path = REPORTS_DIR / "model"
+TRAINING_REPORTS_DIR: Path = REPORTS_DIR / "training"
+
+# Arquitectura (valores de la Fase 5; se pueden pasar otros a build_model).
+CONV_FILTERS: tuple[int, ...] = (32, 64, 128)
+DENSE_UNITS: int = 64
+
+# Preprocesamiento: cómo llevar una imagen no cuadrada a la entrada cuadrada
+# sin deformarla (cuando no hay ROI registrada):
+#   "pad"  = rellenar con negro hasta hacerla cuadrada (no se pierde información)
+#   "crop" = recortar el cuadrado central (se pierden los bordes laterales)
+ASPECT_STRATEGY: str = "pad"
+
+# Aumento de datos (solo entrenamiento). Fracciones relativas, ver augmentation.py.
+AUGMENTATION_ENABLED: bool = True
+AUG_ROTATION: float = 0.04        # fracción de vuelta: 0.04 * 360° ≈ ±14°
+AUG_TRANSLATION: float = 0.05     # ±5 % del alto/ancho
+AUG_ZOOM: float = 0.10            # ±10 %
+AUG_BRIGHTNESS: float = 0.10      # ±10 % del rango 0-255
+AUG_CONTRAST: float = 0.10        # ±10 %
+AUG_HORIZONTAL_FLIP: bool = False  # desactivado: el espejo invierte textos/logotipos impresos
+AUG_VERTICAL_FLIP: bool = False
+
+# Callbacks del entrenamiento (Fase 6).
+EARLY_STOPPING_PATIENCE: int = 8
+REDUCE_LR_PATIENCE: int = 4
+REDUCE_LR_FACTOR: float = 0.5
+MIN_LEARNING_RATE: float = 1e-6
+USE_TENSORBOARD: bool = False     # requiere el paquete opcional "tensorboard"
