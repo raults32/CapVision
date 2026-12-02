@@ -1,0 +1,129 @@
+/* TapaVision AI — estilos centralizados. Mobile-first, tema oscuro, áreas seguras del iPhone. */
+:root {
+  --bg: #10151d;
+  --panel: #1c2430;
+  --panel-alt: #253041;
+  --border: #2a3442;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --primary: #3b82f6;
+  --good: #22c55e;
+  --bad: #ef4444;
+  --warn: #f59e0b;
+  --neutral: #64748b;
+  --radius: 14px;
+  --gap: 12px;
+  --tap: 52px; /* alto mínimo de los controles táctiles */
+  color-scheme: dark;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+body { overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
+
+.app {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding:
+    max(env(safe-area-inset-top), 10px)
+    max(env(safe-area-inset-right), 12px)
+    max(env(safe-area-inset-bottom), 12px)
+    max(env(safe-area-inset-left), 12px);
+}
+
+/* -- Barra superior -------------------------------------------------------- */
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); }
+.brand { margin: 0; font-size: 1.25rem; font-weight: 700; letter-spacing: 0.01em; }
+.brand span { color: var(--primary); }
+
+.conn { display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--muted);
+  background: var(--panel); border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; }
+.conn__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--neutral); }
+.conn--good .conn__dot { background: var(--good); }
+.conn--warn .conn__dot { background: var(--warn); }
+.conn--error .conn__dot { background: var(--bad); }
+.conn--info .conn__dot { background: var(--primary); }
+
+/* -- Distribución: vertical por defecto, lado a lado en horizontal ------------- */
+.layout { display: flex; flex-direction: column; gap: var(--gap); flex: 1; min-height: 0; }
+.panel { display: flex; flex-direction: column; gap: var(--gap); }
+
+@media (orientation: landscape) and (min-width: 560px) {
+  .layout { flex-direction: row; align-items: flex-start; }
+  .layout > .camera { flex: 1 1 58%; max-height: calc(100vh - 90px); max-height: calc(100dvh - 90px); }
+  .panel { flex: 1 1 42%; max-width: 440px; }
+}
+
+/* -- Cámara ---------------------------------------------------------------------- */
+.camera {
+  position: relative;
+  width: 100%;
+  max-height: 62vh;
+  max-height: 62dvh;
+  margin: 0 auto;
+  background: #000;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.camera__video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; background: #000; }
+.camera__placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted);
+  font-size: 0.95rem; }
+.camera__roi { position: absolute; border: 3px solid var(--neutral); border-radius: 10px;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.28); pointer-events: none; }
+.camera__roi--good { border-color: var(--good); }
+.camera__roi--bad { border-color: var(--bad); }
+.camera__roi--warn { border-color: var(--warn); }
+.camera__roi--info { border-color: var(--primary); }
+.camera__roi--error { border-color: var(--bad); border-style: dashed; }
+
+/* -- Resultado principal -------------------------------------------------------- */
+.result { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: var(--radius);
+  background: var(--panel); border: 2px solid var(--neutral); min-height: 96px; }
+.result__icon { flex: 0 0 auto; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 1.9rem; font-weight: 800; color: #fff; background: var(--neutral); }
+.result__text { min-width: 0; }
+.result__title { font-size: clamp(1.35rem, 6.2vw, 2rem); font-weight: 800; line-height: 1.1; letter-spacing: 0.01em; }
+.result__subtitle { margin-top: 4px; font-size: 1rem; color: var(--text); opacity: 0.9; overflow-wrap: anywhere; }
+.result__score { margin-top: 6px; font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.result--good { border-color: var(--good); background: rgba(34, 197, 94, 0.12); }
+.result--good .result__icon { background: var(--good); }
+.result--bad { border-color: var(--bad); background: rgba(239, 68, 68, 0.12); }
+.result--bad .result__icon { background: var(--bad); }
+.result--warn { border-color: var(--warn); background: rgba(245, 158, 11, 0.12); }
+.result--warn .result__icon { background: var(--warn); color: #1c1917; }
+.result--info { border-color: var(--primary); background: rgba(59, 130, 246, 0.12); }
+.result--info .result__icon { background: var(--primary); }
+.result--error { border-color: var(--bad); border-style: dashed; }
+.result--error .result__icon { background: transparent; border: 2px solid var(--bad); color: var(--bad); }
+
+/* -- Controles ----------------------------------------------------------------- */
+.controls { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); }
+.controls > :only-child { grid-column: 1 / -1; }
+.btn { min-height: var(--tap); border-radius: 12px; border: 1px solid var(--border); background: var(--panel-alt);
+  color: var(--text); font: inherit; font-size: 1.05rem; font-weight: 650; padding: 0 16px; cursor: pointer;
+  touch-action: manipulation; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn--primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.btn--danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+.btn--file { position: relative; width: 100%; }
+.btn--file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+.note { margin: 0; font-size: 0.9rem; color: var(--muted); background: var(--panel); border-radius: 10px; padding: 10px 12px; }
+.note--warn { color: var(--warn); }
+
+/* -- Contadores ----------------------------------------------------------------- */
+.counters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
+.counters div { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 8px; text-align: center; }
+.counters dt { font-size: 0.78rem; color: var(--muted); }
+.counters dd { margin: 2px 0 0; font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn { transition: opacity 0.15s; }
+}

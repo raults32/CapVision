@@ -86,3 +86,24 @@ evidence/
 *.mov
 *.mkv
 *.wmv
+
+# Aplicación web (Fase 9)
+# Dependencias y compilación del frontend (se regeneran con npm install / npm run build)
+node_modules/
+frontend/dist/
+frontend/coverage/
+*.tsbuildinfo
+npm-debug.log*
+# Certificados HTTPS locales y claves privadas: NUNCA se suben
+certs/
+*.key
+*.pem
+*.crt
+*.cer
+*.p12
+*.pfx
+*.mobileconfig
+# Imágenes recibidas del celular, si alguna vez se activa su guardado manual
+uploads/
+# Reportes privados de pruebas en dispositivo
+reports/web/

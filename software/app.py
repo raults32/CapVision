@@ -1,18 +1,18 @@
-"""Interfaz de escritorio (Tkinter).
+"""Punto de entrada de la interfaz de TapaVision AI.
 
-Estado: PENDIENTE (punto 8 de la hoja de ruta).
-
-Responsabilidades previstas:
-- Mostrar la imagen de la cámara y el resultado de cada inspección.
-- Mostrar contadores de aprobadas, no aprobadas, baja confianza y errores.
-- Integrar ``camera.py`` y ``predict.py`` sin duplicar inspecciones.
+Desde la Fase 9 la interfaz definitiva es la **aplicación web móvil** (``frontend/``)
+servida por el backend local FastAPI (``backend/``). Este módulo se conserva solo
+como acceso directo: ``python -m software.app`` equivale a ``python -m backend.main``.
 """
 
+import sys
 
-def main() -> None:
-    """Punto de entrada provisional; la interfaz se implementará más adelante."""
-    raise NotImplementedError("La interfaz gráfica se implementará en una fase posterior.")
+
+def main(argv: list[str] | None = None) -> int:
+    from backend.main import main as run_backend
+
+    return run_backend(argv)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

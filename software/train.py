@@ -196,6 +196,7 @@ def build_callbacks(
     history_csv: Path,
     logs_dir: Path | None = None,
     monitor: EpochMonitor | None = None,
+    early_stopping_patience: int = config.EARLY_STOPPING_PATIENCE,
 ) -> list[keras.callbacks.Callback]:
     """Callbacks del entrenamiento. Todos los que deciden algo monitorean ``val_loss``.
 
@@ -211,7 +212,7 @@ def build_callbacks(
     callbacks += [
         keras.callbacks.TerminateOnNaN(),
         keras.callbacks.EarlyStopping(
-            monitor="val_loss", patience=config.EARLY_STOPPING_PATIENCE, restore_best_weights=True, verbose=1),
+            monitor="val_loss", patience=early_stopping_patience, restore_best_weights=True, verbose=1),
         keras.callbacks.ModelCheckpoint(str(checkpoint_path), monitor="val_loss", save_best_only=True),
         keras.callbacks.ReduceLROnPlateau(
             monitor="val_loss", factor=config.REDUCE_LR_FACTOR, patience=config.REDUCE_LR_PATIENCE,
@@ -221,6 +222,31 @@ def build_callbacks(
     if logs_dir is not None:
         callbacks.append(keras.callbacks.TensorBoard(log_dir=str(logs_dir)))
     return callbacks
+
+
+class StopRequest(keras.callbacks.Callback):
+    """Detiene el entrenamiento de forma ordenada cuando ``should_stop()`` es verdadero.
+
+    Se usa desde la interfaz gráfica (Fase 9): no mata el hilo; Keras termina el
+    lote en curso y ``train_model`` registra el experimento como INTERRUMPIDO,
+    conservando los checkpoints que ya se guardaron.
+    """
+
+    def __init__(self, should_stop) -> None:
+        super().__init__()
+        self.should_stop = should_stop
+        self.requested = False
+
+    def _check(self) -> None:
+        if not self.requested and self.should_stop():
+            self.requested = True
+            self.model.stop_training = True
+
+    def on_train_batch_end(self, batch, logs=None):
+        self._check()
+
+    def on_epoch_end(self, epoch, logs=None):
+        self._check()
 
 
 def best_epoch(history: dict) -> tuple[int | None, float | None]:
@@ -252,19 +278,34 @@ def train_model(
     check_dataset: bool = True,
     check_similar: bool = True,
     verbose: bool = True,
+    image_size: tuple[int, int] | None = None,
+    random_seed: int | None = None,
+    early_stopping_patience: int | None = None,
+    extra_callbacks: list | None = None,
+    should_stop=None,
 ) -> dict:
-    """Entrena la CNN con train/validation y registra todo en un experimento nuevo."""
+    """Entrena la CNN con train/validation y registra todo en un experimento nuevo.
+
+    ``image_size`` construye una arquitectura con esa entrada (la resolución queda
+    en los metadatos del experimento). ``extra_callbacks`` recibe el progreso
+    (interfaz gráfica) y ``should_stop`` permite solicitar una detención ordenada.
+    """
     hp = hyperparameters(epochs=epochs, batch_size=batch_size, learning_rate=learning_rate,
-                         dropout_rate=dropout_rate, augmentation=augmentation, class_weight=class_weight)
+                         dropout_rate=dropout_rate, augmentation=augmentation, class_weight=class_weight,
+                         image_size=list(image_size) if image_size else None, random_seed=random_seed,
+                         early_stopping_patience=early_stopping_patience)
     if hp["epochs"] <= 0 or hp["batch_size"] <= 0:
         raise TrainingError("epochs y batch_size deben ser positivos.")
+    if hp["early_stopping_patience"] < 1:
+        raise TrainingError("La paciencia de EarlyStopping debe ser al menos 1.")
+    size = (int(hp["image_size"][0]), int(hp["image_size"][1]))
     set_seeds(hp["random_seed"])
     info = preflight(splits_dir, dataset_dir, check_dataset=check_dataset, check_similar=check_similar)
     train_s, val_s = info["samples"]["train"], info["samples"]["validation"]
 
     aug_block = build_augmentation() if hp["augmentation"] else None
     weights = dp.compute_class_weights(train_s) if hp["class_weight"] else None
-    model = cnn.build_model(cnn.default_input_shape(), dropout_rate=hp["dropout_rate"])
+    model = cnn.build_model((*size, config.IMAGE_CHANNELS), dropout_rate=hp["dropout_rate"])
     cnn.compile_model(model, learning_rate=hp["learning_rate"])
 
     exp = em.create_experiment(name, experiments_dir, extra={
@@ -289,11 +330,14 @@ def train_model(
             print(f"AVISO: {w}")
 
     train_ds = dp.make_dataset(train_s, hp["batch_size"], training=True, augmentation=aug_block,
-                               seed=hp["random_seed"])
-    val_ds = dp.make_dataset(val_s, hp["batch_size"], training=False)
+                               image_size=size, seed=hp["random_seed"])
+    val_ds = dp.make_dataset(val_s, hp["batch_size"], training=False, image_size=size)
     monitor = EpochMonitor(hp["epochs"], verbose)
     callbacks = build_callbacks(exp.checkpoint_path, exp.history_csv,
-                                exp.logs_dir if tensorboard else None, monitor)
+                                exp.logs_dir if tensorboard else None, monitor,
+                                early_stopping_patience=hp["early_stopping_patience"])
+    stopper = StopRequest(should_stop) if should_stop is not None else None
+    callbacks += ([stopper] if stopper else []) + list(extra_callbacks or [])
 
     exp.update(status=em.STATUS_RUNNING)
     start = time.perf_counter()
@@ -307,6 +351,10 @@ def train_model(
     except Exception as exc:                                   # se registra y se propaga
         status, error, crashed = em.STATUS_FAILED, f"{type(exc).__name__}: {exc}", True
     duration = round(time.perf_counter() - start, 1)
+    if stopper is not None and stopper.requested and status == em.STATUS_COMPLETED:
+        status = em.STATUS_INTERRUPTED
+        if verbose:
+            print("Entrenamiento detenido a petición del usuario. Se conservan los checkpoints válidos.")
 
     keras_history = getattr(model, "history", None)       # no existe si se interrumpe antes de la 1.ª época
     history = {k: [float(v) for v in vals] for k, vals in (keras_history.history if keras_history else {}).items()}

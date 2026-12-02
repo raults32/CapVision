@@ -145,12 +145,19 @@ class RealtimeInspector:
         source: ``CameraSource`` o ``VideoSource``.
         classifier: ``TaparroscaClassifier`` (Fase 7). ``None`` = modo solo presencia.
         roi_rect: ROI fija ``(x, y, w, h)``; por defecto ``compute_inspection_roi``.
+        roi_size_ratio / roi_offset: ROI centrada configurable (por defecto, ``config``).
+        threshold_override: umbral EXPERIMENTAL distinto del validado. Queda registrado
+            como experimental en la sesión; nunca se presenta como validado.
     """
 
     def __init__(self, source, classifier=None, detector: PresenceDetector | None = None,
                  session: SessionManager | None = None, monitor: PerformanceMonitor | None = None,
                  stabilizer: PredictionStabilizer | None = None, params: im.InspectionParams | None = None,
-                 roi_rect: ip.Rect | None = None, calibration_dir: Path | None = None):
+                 roi_rect: ip.Rect | None = None, calibration_dir: Path | None = None,
+                 roi_size_ratio: float | None = None, roi_offset: tuple[float, float] | None = None,
+                 threshold_override: float | None = None):
+        if threshold_override is not None and not 0.0 < threshold_override < 1.0:
+            raise ValueError("El umbral experimental debe estar en (0, 1).")
         self.source = source
         self.classifier = classifier
         self.detector = detector or PresenceDetector()
@@ -159,6 +166,9 @@ class RealtimeInspector:
         self.stabilizer = stabilizer or PredictionStabilizer()
         self.params = params or im.InspectionParams()
         self.roi_rect = roi_rect
+        self.roi_size_ratio = config.ROI_SIZE_RATIO if roi_size_ratio is None else float(roi_size_ratio)
+        self.roi_offset = (config.ROI_OFFSET_X, config.ROI_OFFSET_Y) if roi_offset is None else tuple(roi_offset)
+        self.threshold_override = threshold_override
         self.calibration_dir = Path(calibration_dir) if calibration_dir is not None else config.CALIBRATION_DIR
         self.manager: im.InspectionManager | None = None
         self.model_info = None
@@ -183,6 +193,8 @@ class RealtimeInspector:
             if not self.model_info.trained:
                 raise RealtimeError("El modelo no está entrenado: no se permite la clasificación operativa.")
             threshold, version = self.model_info.threshold, self.model_info.model_version
+            if self.threshold_override is not None:
+                threshold = self.threshold_override
             classify = self._classify
         self.manager = im.InspectionManager(
             classify, threshold, version, session_id=self.session.session_id if self.session else None,
@@ -213,7 +225,8 @@ class RealtimeInspector:
     def _update_roi(self, frame: np.ndarray) -> None:
         if frame.shape[:2] != self._frame_shape:
             self._frame_shape = frame.shape[:2]
-            self.roi = ip.compute_inspection_roi(frame.shape, rect=self.roi_rect)
+            self.roi = ip.compute_inspection_roi(frame.shape, self.roi_size_ratio, self.roi_offset[0],
+                                                 self.roi_offset[1], self.roi_rect)
             if self.detector.is_calibrated and self.detector.calibration_info.get("roi") not in (None, list(self.roi)):
                 self.detector.reset()          # la calibración era de otra ROI/resolución
             if not self.detector.is_calibrated:
@@ -314,11 +327,15 @@ class RealtimeInspector:
         return {
             "mode": "clasificacion" if self.classifier is not None else "solo_presencia",
             "model": None if info is None else {"path": info.model_path, "version": info.model_version,
-                                                "threshold": info.threshold, "status": info.model_status,
+                                                "threshold": (self.threshold_override if self.threshold_override
+                                                              is not None else info.threshold),
+                                                "validated_threshold": info.threshold,
+                                                "threshold_experimental": self.threshold_override is not None,
+                                                "status": info.model_status,
                                                 "input": [info.input_height, info.input_width, info.input_channels]},
             "source": self.source.describe(),
             "roi": {"rect": list(self.roi) if self.roi else None, "fixed_rect": self.roi_rect,
-                    "size_ratio": config.ROI_SIZE_RATIO, "offset": [config.ROI_OFFSET_X, config.ROI_OFFSET_Y]},
+                    "size_ratio": self.roi_size_ratio, "offset": list(self.roi_offset)},
             "presence": asdict(self.detector.params),
             "inspection": asdict(self.params),
             "stabilizer": {"window": self.stabilizer.window, "strategy": self.stabilizer.strategy,

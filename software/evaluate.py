@@ -138,7 +138,8 @@ def predict_split(model, split: str, splits_dir: Path, dataset_dir: Path,
     """Scores del modelo para cada imagen del conjunto (sin aumento, orden fijo)."""
     samples = dp.load_split_samples((split,), splits_dir, dataset_dir)[split]
     rows = {r["image_id"]: r for r in dp.read_manifest(Path(splits_dir) / f"{split}.csv")}
-    ds = dp.make_dataset(samples, batch_size, training=False)
+    # Resolución del propio modelo: un experimento puede entrenarse con otra entrada que config.py.
+    ds = dp.make_dataset(samples, batch_size, training=False, image_size=tuple(int(d) for d in model.input_shape[1:3]))
     scores = np.asarray(model.predict(ds, verbose=0)).ravel()
     if scores.shape[0] != len(samples) or not np.all(np.isfinite(scores)):
         raise EvaluationError("Las predicciones no son válidas (cantidad distinta o valores no finitos).")

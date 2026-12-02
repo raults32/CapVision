@@ -1,12 +1,17 @@
 # Selección de taparroscas con cómputo bioinspirado
 
+**TapaVision AI**: inspección de taparroscas con una red neuronal convolucional que se ejecuta en una computadora local y se usa desde la cámara de un iPhone.
+
 ## Problema y objetivo
-Automatizar la inspección visual de taparroscas buenas y defectuosas mediante una cámara conectada a una computadora y una red neuronal convolucional (CNN). Reducir la selección manual y medir la calidad de la clasificación.
+Automatizar la inspección visual de taparroscas buenas y defectuosas mediante una cámara y una red neuronal convolucional (CNN) ejecutada en una computadora. Reducir la selección manual y medir la calidad de la clasificación.
+
+> *Quiero abrir una página web desde mi celular, activar la cámara trasera, colocar una taparrosca frente a ella y recibir el resultado de la inteligencia artificial ejecutada en mi computadora.*
 
 ## Alcance definitivo
 - No utilizar ESP32, Arduino, LDR, sensores infrarrojos (FC-51) ni comunicación serial.
-- Cámara conectada directamente a la PC.
-- Software local en Python con OpenCV, TensorFlow/Keras y una interfaz de escritorio (Tkinter propuesta). Sin APIs externas de inteligencia artificial: todo el procesamiento es local.
+- **Interfaz definitiva (Fase 9): aplicación web móvil de una sola pantalla** (React + TypeScript + Vite) abierta en Safari del iPhone, con la cámara trasera. Sin app nativa (ni Swift/SwiftUI), sin aplicación de escritorio como interfaz definitiva.
+- **Backend local en Python** (FastAPI) en la PC Windows: OpenCV y el modelo **TensorFlow/Keras** existente. Sin TensorFlow.js, sin servicios de IA externos, sin bases de datos externas ni servidores contratados: todo ocurre en la red Wi-Fi local por HTTPS.
+- Las herramientas de la PC (cámara USB/integrada, captura del dataset, entrenamiento, `live_inspection`) se conservan para desarrollo y diagnóstico.
 - Clasificación binaria: TRUE/1 = buena; FALSE/0 = mala o no aprobada. Registrar por separado baja confianza, ausencia de tapa y errores de captura; no contarlos como defectos confirmados.
 - El prototipo realiza inspección y clasificación digital; la separación física requiere un mecanismo adicional fuera del alcance inicial.
 
@@ -24,7 +29,14 @@ Mapeo de clases (explícito en `software/config.py`, nunca derivado del orden al
 Guía completa de captura, importación, etiquetado, validación y división: [docs/dataset.md](docs/dataset.md).
 
 ## Arquitectura
-Cámara -> OpenCV (captura y preprocesamiento) -> CNN (inferencia) -> decisión binaria -> interfaz y registro.
+```
+iPhone · Safari (React)                              PC Windows · FastAPI (misma Wi-Fi)
+cámara trasera → Canvas → JPEG ──HTTPS /api/predict──▶ OpenCV (validar, ROI)
+                                                       → detector de presencia + máquina de estados
+                                                       → CNN Keras (TaparroscaClassifier)
+resultado grande TRUE / FALSE ◀────── JSON ──────────── → decisión estabilizada (3 predicciones)
+```
+Detalle en [docs/arquitectura_web.md](docs/arquitectura_web.md). En la PC sigue disponible la cadena de las fases 3–8: Cámara → OpenCV → CNN → decisión binaria → registro.
 Usar iluminación estable y soporte fijo. Empezar con una tapa por inspección; evitar clasificar el fondo y contar repetidamente la misma tapa. Evaluar matriz de confusión, defectuosas aprobadas, buenas rechazadas y latencia.
 
 ## Red neuronal convolucional (Fase 5)
@@ -153,6 +165,19 @@ cámara/video ─► ROI (la de la recolección) ─► PresenceDetector (sustra
 
 **Controles:** Espacio pausa/reanuda · F calibra el fondo · R muestra la ROI · C guarda evidencia · S exporta el resumen · Q/Esc sale.
 
+## Aplicación web móvil (Fase 9)
+El iPhone abre `https://<IP-de-la-PC>:8000`, activa la cámara trasera y envía ~2 fotogramas por segundo (una sola petición a la vez) al backend local, que ejecuta la CNN y devuelve **TRUE** (buena, clase 1) o **FALSE** (mala, clase 0). Una sola pantalla: nombre, indicador de conexión, cámara con recuadro de inspección, resultado grande (✓ TAPARROSCA BUENA verde · ✕ TAPARROSCA MALA rojo · ESPERANDO TAPARROSCA · ANALIZANDO · REQUIERE REVISIÓN · errores específicos), score, iniciar/detener cámara, calibrar fondo y contadores. Si no hay cámara se puede tomar o elegir una foto.
+
+```powershell
+cd frontend; npm install; npm run build; cd ..            # una vez (requiere Node.js 22+)
+.\.venv\Scripts\python.exe -m scripts.generate_certs       # certificados HTTPS locales
+.\iniciar_web.bat                                          # verifica todo e inicia el backend
+```
+
+Guías: [conexión del iPhone y HTTPS](docs/conexion_iphone.md) · [backend y endpoints](docs/backend.md) · [pruebas](docs/pruebas_web.md).
+
+Sin modelo entrenado la app funciona en **modo de solo presencia** y muestra "SIN MODELO ENTRENADO": nunca inventa resultados ni muestra "mala" por un error.
+
 ## Estado actual
 | Fase | Estado |
 |---|---|
@@ -164,6 +189,8 @@ cámara/video ─► ROI (la de la recolección) ─► PresenceDetector (sustra
 | Fase 6 – Entrenamiento y evaluación | **Sistema implementado y probado técnicamente.** **Pendiente:** entrenamiento y evaluación reales (dataset real vacío). |
 | Fase 7 – Clasificación individual | **Motor de inferencia implementado y probado técnicamente** (modelo sintético). **Pendiente:** clasificación real (no hay modelo entrenado). |
 | Fase 8 – Clasificación en tiempo real | **Implementada y probada con simulación**; cámara real verificada en modo de solo presencia. **Pendiente:** protocolo con tapas físicas y clasificación real (no hay modelo). |
+| Fase 9 – Aplicación web móvil con backend local | **Implementada y probada técnicamente** (backend, frontend, HTTPS local; pruebas automatizadas con datos simulados y ejecución local en la PC). **Pendiente:** validación en un iPhone real y con taparroscas físicas; clasificación real (no hay modelo). |
+| Fase 10 – Pruebas finales, optimización y documentación | No iniciada (requiere autorización). |
 
 Todavía no se ha entrenado ninguna red neuronal, así que no existe ninguna clasificación real de taparroscas.
 
@@ -205,7 +232,26 @@ Seleccion-de-Taparoscas-con-computo-Bioinspirado/
 │   ├── session_manager.py        # carpetas de sesión, CSV/JSONL y resumen (Fase 8)
 │   ├── performance_monitor.py    # FPS, latencias e inspecciones por minuto (Fase 8)
 │   ├── realtime_classifier.py    # RealtimeInspector: cámara/video + presencia + CNN (Fase 8)
-│   └── app.py                    # base documentada – interfaz Tkinter
+│   └── app.py                    # acceso directo: inicia el backend web (Fase 9)
+├── backend/                      # API local FastAPI (Fase 9)
+│   ├── main.py                   # aplicación, seguridad, arranque HTTPS y URL para el iPhone
+│   ├── config.py                 # límites, sesiones y parámetros de inspección web (provisionales)
+│   ├── schemas.py                # respuestas JSON (estados, TRUE/FALSE, contadores)
+│   ├── network.py                # IP privadas de la PC y verificación del certificado
+│   ├── routes/health.py          # GET /api/health y /api/model-info
+│   ├── routes/prediction.py      # sesiones, calibración y POST /api/predict
+│   └── services/classifier_service.py  # modelo único, validación de imágenes y sesiones
+├── frontend/                     # app web móvil React + TypeScript + Vite (Fase 9)
+│   ├── index.html, package.json, vite.config.ts, tsconfig.json
+│   └── src/
+│       ├── App.tsx, main.tsx, styles.css     # pantalla única y estilos centralizados
+│       ├── components/           # CameraView, InspectionResult, ConnectionStatus
+│       ├── hooks/useCamera.ts    # cámara trasera, captura en Canvas, errores de permiso
+│       ├── services/             # api.ts, inspectionLoop.ts, resultView.ts
+│       ├── types/prediction.ts
+│       └── test/ y *.test.ts(x)  # pruebas Vitest con backend simulado
+├── certs/                        # CA y certificado HTTPS locales (se generan; NUNCA se suben)
+├── iniciar_web.bat               # verifica el entorno e inicia el backend (no instala nada)
 ├── experiments/.gitkeep          # una carpeta por entrenamiento (no se sube a Git)
 ├── sessions/                     # sesiones de inspección y calibración del fondo (se crea al usarse; no se sube)
 ├── models/
@@ -233,7 +279,8 @@ Seleccion-de-Taparoscas-con-computo-Bioinspirado/
 │   ├── classify_image.py         # clasificación de una foto (--image/--select/--show/--json) (Fase 7)
 │   ├── classify_folder.py        # clasificación de una carpeta con exportación CSV/JSON (Fase 7)
 │   ├── benchmark_inference.py    # medición del tiempo de inferencia (Fase 7)
-│   └── live_inspection.py        # inspección en tiempo real con cámara o video (Fase 8)
+│   ├── live_inspection.py        # inspección en tiempo real con cámara o video (Fase 8)
+│   └── generate_certs.py         # CA local y certificado HTTPS; --serve-ca para el iPhone (Fase 9)
 ├── tests/
 │   ├── conftest.py               # imágenes, escenas y modelos sintéticos en carpetas temporales
 │   ├── test_environment.py
@@ -270,7 +317,11 @@ Seleccion-de-Taparoscas-con-computo-Bioinspirado/
 │   ├── evaluacion.md             # métricas, umbral y evaluación independiente
 │   ├── inferencia.md             # cómo decide la red sobre una imagen nueva (Fase 7)
 │   ├── tiempo_real.md            # presencia, máquina de estados y estabilización (Fase 8)
-│   └── protocolo_inspeccion.md   # prueba manual con taparroscas reales (Fase 8)
+│   ├── protocolo_inspeccion.md   # prueba manual con taparroscas reales (Fase 8)
+│   ├── arquitectura_web.md       # arquitectura de la app web y del backend (Fase 9)
+│   ├── backend.md                # endpoints, seguridad y configuración (Fase 9)
+│   ├── conexion_iphone.md        # HTTPS, CA local, firewall y conexión del iPhone (Fase 9)
+│   └── pruebas_web.md            # pruebas automatizadas y procedimiento manual (Fase 9)
 ├── .vscode/                      # intérprete .venv y extensiones recomendadas
 ├── .gitignore
 ├── pytest.ini
@@ -304,8 +355,15 @@ Python **3.12.7** (64 bits). Versiones exactas en [requirements.txt](requirement
 | Pillow | 13.0.0 | Lectura/escritura de imágenes, integración con Tkinter |
 | Scikit-learn | 1.9.1 | Métricas de evaluación (Fase 6) |
 | Matplotlib | 3.11.2 | Gráficas del dataset, curvas de aprendizaje y evaluación |
+| FastAPI | 0.165.0 | API local para la app web (Fase 9) |
+| Uvicorn | 0.55.0 | Servidor ASGI con HTTPS |
+| python-multipart | 0.0.34 | Recepción de imágenes `multipart/form-data` |
+| cryptography | 51.0.0 | CA y certificados HTTPS locales |
 | pytest | 9.2.0 | Pruebas automatizadas |
-| Tkinter | Tk 8.6 | Interfaz futura (incluido con Python, no se instala con pip) |
+| httpx | 0.29.0 | Cliente de pruebas de FastAPI |
+| Tkinter | Tk 8.6 | Diálogos de selección de archivos en `scripts/` (incluido con Python) |
+
+Frontend (Node.js **24.22.0** / npm 11.19.1 verificados; requiere Node ≥ 22.12), versiones en [frontend/package.json](frontend/package.json): React 19.3, TypeScript 6.0, Vite 8.4, Vitest 5.1, Testing Library y jsdom (solo pruebas). `npm install` no reporta vulnerabilidades.
 
 Compatibilidad verificada: TensorFlow 2.22 requiere `numpy>=1.26` y `keras>=3.12`; OpenCV 5.1 requiere `numpy>=2`; NumPy 2.5.5 satisface ambos y `pip check` no reporta conflictos. TensorFlow ≥ 2.11 no usa GPU en Windows nativo; el proyecto funciona en CPU.
 
@@ -351,6 +409,14 @@ python -m pytest -v
 | Inspección en vivo sin modelo (presencia y conteo) | `python -m scripts.live_inspection --camera 0 --presence-only --calibrate` |
 | Inspección en vivo con el modelo | `python -m scripts.live_inspection --camera 0 --calibrate [--model ruta] [--window 5] [--strategy median] [--roi x,y,w,h]` |
 | Inspección sobre un video | `python -m scripts.live_inspection --video "C:\Videos\tapas.mp4" --calibrate [--no-display]` |
+| Compilar la app web | `cd frontend; npm install; npm run build` |
+| Certificados HTTPS locales | `python -m scripts.generate_certs [--ip 192.168.1.50] [--new-ca]` |
+| Instalar la CA en el iPhone | `python -m scripts.generate_certs --serve-ca` |
+| Iniciar la app web (verifica todo) | `iniciar_web.bat` |
+| Backend directo | `python -m backend.main [--http --host 127.0.0.1] [--port 8000]` |
+| Backend en desarrollo | `python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000` |
+| Frontend con recarga en caliente | `cd frontend; npm run dev` |
+| Pruebas del frontend | `cd frontend; npm test` |
 | Pruebas automatizadas | `python -m pytest -v` |
 | Prueba con cámara real | `python -m pytest -m hardware` |
 
@@ -370,7 +436,7 @@ Equipo de desarrollo: Windows 11 (AMD64), Python 3.12.7, 1–2 de diciembre de 2
 
 `python scripts/check_environment.py` → **entorno correcto**: 23 `[OK]` (Python, sistema operativo, entorno virtual, 8 librerías, Tkinter, 10 carpetas y CPU) y 1 `[AVISO]`: sin GPU, que es lo esperado en Windows nativo.
 
-`python -m pytest` → **455 pruebas aprobadas**, 0 fallidas (1 prueba de hardware excluida por defecto):
+`python -m pytest` → **496 pruebas aprobadas**, 0 fallidas (1 prueba de hardware excluida por defecto). `cd frontend; npm test` → **29 pruebas aprobadas** (Vitest). Detalle de la Fase 9 en [docs/pruebas_web.md](docs/pruebas_web.md).
 
 | Archivo | Pruebas | Cubre |
 |---|---|---|
@@ -398,6 +464,8 @@ Equipo de desarrollo: Windows 11 (AMD64), Python 3.12.7, 1–2 de diciembre de 2
 | `test_realtime_classifier.py` | 17 | Integración completa con fuente simulada y modelo sintético: conteo, sin calibrar, desconexión de cámara, modelo inexistente o no entrenado, cierre durante una inspección, evidencia, recalibración, pausa, calibración reutilizada, solo presencia, no mezcla de resultados, tiempo del video, CLI con video y sin modelo, dibujo sobre una copia |
 | `test_session_manager.py` | 9 | Carpeta y configuración, no sobrescritura, CSV/JSONL idempotentes, porcentajes sobre decisiones válidas, sin porcentajes inventados, evidencia bajo demanda, sesión deshabilitada, errores de escritura |
 | `test_performance_monitor.py` | 5 | FPS con reloj simulado, sin datos, ventana deslizante, estadísticas, inspecciones/min ≠ FPS |
+| `test_web_backend.py` | 31 | API FastAPI: arranque sin modelo, health y model-info, cabeceras, CORS cerrado, frontend servido, validación de formato/tamaño/dimensiones, foto buena=TRUE y mala=FALSE, sin modelo nunca "mala", mismo score que el clasificador de la Fase 7, sesión (sin calibrar, ROI vacía, conteo único, resultado mantenido, retirada temprana, solo presencia, cambio de orientación, independencia, 404, cierre), sin guardar imágenes, caducidad, concurrencia (503), error interno sin detalles |
+| `test_web_certs.py` | 10 | CA y certificado del servidor (SAN, EKU, validez ≤ 398 días, firma), reutilización de la CA, IP pública rechazada, claves nunca impresas, IP privadas |
 | `test_batch_classification.py` | 18 | Lote con imágenes válidas, dañadas y otros archivos; recursivo; originales intactos; modelo cargado una vez; sin accuracy; CLI de lote e imagen (JSON, texto, rutas con espacios, código de salida, modelo pendiente, selector cancelado, filtros del diálogo); superposición sobre una copia con el color del estado |
 
 Las pruebas de las Fases 7 y 8 usan modelos **sintéticos** y escenas generadas; no son evidencia de precisión. Las de la Fase 8 cubren los 18 escenarios del enunciado.
@@ -432,6 +500,12 @@ Fase 8 (2 de diciembre de 2026, cámara integrada, DSHOW 1280×720, escena quiet
 - `python -m scripts.live_inspection --camera 0 --no-display` → `NO SE PUEDE INICIAR LA INSPECCIÓN: Modelo no disponible` y sugerencia de usar `--presence-only` (salida 1).
 - Video **sintético** con tapas simuladas y un modelo sintético: 3 inspecciones para 3 tapas, aparición breve ignorada. No es evidencia de precisión.
 - **No se ha probado con taparroscas físicas** ni con la ventana y las teclas en vivo: ver [docs/protocolo_inspeccion.md](docs/protocolo_inspeccion.md).
+
+Fase 9 (2 de diciembre de 2026, solo en la PC; **sin iPhone ni taparroscas físicas**):
+- Backend HTTPS real en el puerto 8000 con la CA local: la cadena y el nombre se validan correctamente en `https://localhost:8000` y en la IP de la red local; un cliente sin la CA es rechazado.
+- `/api/health` y `/api/model-info` informan "No existe un modelo entrenado"; una foto **sintética** recibe `MODEL_UNAVAILABLE` con `label`/`class_id` nulos; un archivo de texto recibe 415.
+- Sesión con fotogramas sintéticos 1280×720: calibración correcta (ROI `[424, 144, 432, 432]`), sin falsas detecciones con el fondo vacío, 0 conteos sin modelo; latencia local por petición ≈11 ms (sin red Wi-Fi ni CNN: no representa el uso real).
+- Interfaz en el navegador integrado (375×812 vertical y 812×375 horizontal): sin desplazamiento horizontal; sin cámara disponible muestra "CÁMARA NO DISPONIBLE" y la alternativa de foto. Esta prueba encontró y corrigió un fallo: tras un error de cámara, el aviso tapaba el resultado de la foto.
 
 Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW 1280×720 a ≈10 FPS medidos (abre en 3,1 s); MSMF 1280×720 a ≈30 FPS (abre en 19,6 s).
 
@@ -487,6 +561,14 @@ Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW
 - Fallos corregidos gracias a las pruebas: los valores por defecto ligados a `config` al importar impedían redirigir las sesiones en las pruebas (ahora se resuelven al ejecutar); una inspección cerrada dos veces dejaba la máquina bloqueada; el resumen fallaba en el modo de solo presencia (sin modelo); y con `--no-session` el resumen y los FPS no se mostraban.
 - Decisión: tras calibrar el fondo se exigen 300 ms de ROI vacía antes de aceptar la primera tapa, igual que entre dos tapas.
 
+### Fase 9 – Aplicación web móvil con backend local
+- Primero se exploró una interfaz de escritorio CustomTkinter; al definirse la especificación web se descartó y quedó solo en la rama local `wip/interfaz-escritorio-descartada`.
+- Backend FastAPI (`backend/`) que reutiliza `TaparroscaClassifier`, `PresenceDetector`, `InspectionManager` y `PredictionStabilizer` con fotogramas enviados por el navegador (sin `cv2.VideoCapture`), una sesión por celular y calibración en memoria.
+- Frontend React + TypeScript + Vite (`frontend/`), una sola pantalla, cámara trasera con `getUserMedia`, envío cada ~500 ms con una sola petición activa, descarte de respuestas viejas y alternativa de foto.
+- HTTPS con CA local (`scripts/generate_certs.py`) sin tocar el almacén de Windows; `iniciar_web.bat` verifica sin instalar nada.
+- Mejoras en módulos existentes: `train.py` admite detenerse de forma controlada (`StopRequest`, estado `interrumpido`) y parámetros de tamaño/semilla/paciencia; `evaluate.py` usa el tamaño de entrada del modelo; `realtime_classifier.py` acepta ROI y umbral configurables; `software/app.py` pasa a iniciar el backend web.
+- Fallos corregidos gracias a las pruebas: sin modelo, una tapa aparecía como "ANALIZANDO" (ahora indica que no hay modelo); tras un error de cámara, el aviso ocultaba el resultado de la foto; las sesiones no renovaban su actividad al calibrar.
+
 ## Hoja de ruta
 - [x] Fase 1. Planeación.
 - [x] Fase 2. Entorno de desarrollo.
@@ -496,8 +578,8 @@ Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW
 - [ ] Fase 6. Entrenamiento y evaluación.
 - [ ] Fase 7. Clasificación individual. *(motor implementado y probado; falta un modelo entrenado)*
 - [ ] Fase 8. Clasificación en tiempo real. *(implementada y probada por simulación; faltan validación física y modelo entrenado)*
-- [ ] Fase 9. Interfaz gráfica.
-- [ ] Fase 10. Pruebas finales.
+- [ ] Fase 9. Aplicación web móvil con backend local. *(implementada y probada técnicamente; falta validación en iPhone real y modelo entrenado)*
+- [ ] Fase 10. Pruebas finales, optimización y documentación.
 
 ## Limitaciones
 - Los umbrales de brillo, enfoque y casi duplicados son orientativos; deben calibrarse con fotos reales del montaje.
@@ -519,7 +601,11 @@ Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW
 - Tiempo real: la sustracción de fondo supone cámara fija, fondo uniforme e iluminación estable; los umbrales de área, tiempos y dispersión son provisionales.
 - Las tapas deben pasar de una en una con la ROI vacía entre ellas; una tapa del mismo tono que el fondo puede no detectarse.
 - La cámara integrada entrega ≈10 FPS con DSHOW; con 5 fotogramas de histéresis, confirmar la presencia o la ausencia tarda ≈0.5 s.
-- `live_inspection` es una ventana OpenCV provisional, no la interfaz definitiva (Fase 9).
+- `live_inspection` es una ventana OpenCV de diagnóstico; la interfaz definitiva es la app web (Fase 9).
+- App web: no se ha probado en un iPhone real. La latencia por Wi-Fi, el comportamiento de Safari (permisos, pantalla bloqueada, orientación) y la instalación de la CA están documentados pero sin verificar.
+- Los parámetros de inspección web (2 envíos para confirmar presencia o retirada, ventana de 3 predicciones, ~2 envíos/s) son provisionales; la cámara del celular en mano mueve el fondo y puede requerir un soporte fijo.
+- El backend no tiene autenticación: debe usarse solo en una red privada de confianza con la regla de firewall limitada al perfil Privado.
+- La CA local tiene validez de 10 años y el certificado del servidor de 397 días; si la IP de la PC cambia hay que regenerar el certificado.
 
 ## Pendientes
 **Validaciones manuales (requieren a una persona frente a la cámara):**
@@ -549,7 +635,10 @@ Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW
 - Comprobar en vivo la ventana y las teclas Espacio/F/R/C/S/Q.
 - Cuando exista el modelo promovido: prueba B con tapas etiquetadas por una persona y documentar los resultados reales.
 
-**Fase 9 – Interfaz gráfica** (no iniciada; requiere autorización):
-- Sustituir la ventana OpenCV por la interfaz definitiva reutilizando `RealtimeInspector` (vista de cámara, estado, contadores, último resultado).
-- Controles para calibrar, pausar, exportar y elegir cámara/modelo; vista de la sesión y del historial.
-- Mensajes claros para modelo no disponible, cámara desconectada y fondo sin calibrar.
+**Fase 9 – Validación con el iPhone** (requiere el dispositivo; ver [docs/pruebas_web.md](docs/pruebas_web.md)):
+- Instalar y confiar la CA, crear la regla de firewall y abrir `https://IP:8000` en Safari.
+- Verificar cámara trasera, permisos, calibración, orientación vertical/horizontal, pantalla bloqueada y reconexión.
+- Medir latencia y envíos por segundo por Wi-Fi; ajustar `WebInspectionParams` si hace falta.
+- Con el modelo promovido: inspeccionar tapas físicas etiquetadas por una persona y documentar los resultados reales.
+
+**Fase 10 – Pruebas finales, optimización y documentación**: no iniciada; requiere autorización.
