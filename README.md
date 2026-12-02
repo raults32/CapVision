@@ -1,13 +1,13 @@
 # Selección de taparroscas con cómputo bioinspirado
 
 ## Problema y objetivo
-La selección manual de taparroscas requiere inspección repetitiva. Este proyecto busca desarrollar un prototipo que clasifique taparroscas buenas y defectuosas mediante sensores físicos, una red neuronal convolucional (CNN) y un ESP32.
+La selección manual de taparroscas requiere inspección repetitiva. Este proyecto busca desarrollar un prototipo que clasifique taparroscas buenas y defectuosas mediante sensores físicos, una red neuronal de tipo perceptrón multicapa (MLP) y un ESP32.
 
 ## Arquitectura propuesta
-- PC: Python, OpenCV, TensorFlow/Keras y pySerial. Entrenamiento e inferencia visual mediante dos carpetas de imágenes etiquetadas.
+- PC: Python, TensorFlow/Keras y pySerial. Entrenamiento e inferencia con mediciones numéricas del LDR y FC-51. No se utilizará cámara ni visión artificial. Las dos carpetas de imágenes originalmente propuestas podrán conservarse como referencia visual, no como entradas del modelo operativo.
 - ESP32: lectura de sensores, detección de presencia, comunicación USB serial y decisión final.
 - TRUE/1: tapa aprobada, LED verde. FALSE/0: tapa rechazada, LED rojo. Si faltan datos, hay baja confianza o falla la comunicación, no aprobar y registrar el motivo.
-- En una primera etapa, inspección estática y manual; después cámara en vivo y mecanismo de separación.
+- En una primera etapa, inspección estática y manual; después adquisición automática y mecanismo de separación.
 
 ## Inventario disponible
 | Cantidad | Componente | Función |
@@ -22,10 +22,10 @@ La selección manual de taparroscas requiere inspección repetitiva. Este proyec
 | 1 | LED rojo | Rechazo |
 | 3 | Resistencias 220 Ω | Limitación de corriente de LEDs |
 
-Pendientes: cámara/webcam para inferencia en tiempo real, soporte e iluminación estable, cables jumper si no están disponibles, mecanismo de transporte y expulsión para automatización física. El FC-51 no es un medidor preciso de altura; validar experimentalmente su utilidad. Verificar niveles de salida de módulos antes de conectarlos a GPIO de 3.3 V.
+Pendientes: soporte e iluminación estable, cables jumper si no están disponibles, mecanismo de transporte y expulsión para automatización física. El FC-51 no es un medidor preciso de altura; validar experimentalmente su utilidad. Verificar niveles de salida de módulos antes de conectarlos a GPIO de 3.3 V.
 
 ## Datos y modelo
-Carpetas iniciales: dataset/buenas/ y dataset/defectuosas/. Etiquetar según criterios de calidad definidos. Separar entrenamiento, validación y prueba por tapa física o lote, evitando fuga de datos. Empezar con imágenes de condiciones controladas y ampliar variedad. Evaluar matriz de confusión, defectuosas aceptadas, buenas rechazadas y latencia. Guardar modelo, etiquetas, preprocesamiento y umbral elegido con validación.
+Carpetas iniciales: dataset/buenas/ y dataset/defectuosas/. Etiquetar según criterios de calidad definidos. Separar entrenamiento, validación y prueba por tapa física o lote, evitando fuga de datos. Registrar CSV etiquetados con ID de tapa, LDR analógico, estado digital IR y, si resulta útil, estadísticas temporales de varias muestras. Mantener constantes posición e iluminación. El IR se usa como presencia y solo como característica de calidad si las pruebas demuestran utilidad. Solo se pueden clasificar defectos que produzcan cambios medibles. Comparar la MLP con una regla de umbral simple. Evaluar matriz de confusión, defectuosas aceptadas, buenas rechazadas y latencia. Guardar modelo, etiquetas, preprocesamiento y umbral elegido con validación.
 
 ## Comunicación propuesta
 USB serial a 115200 baudios, mensajes delimitados por salto de línea (JSON). El ESP32 envía ID y lecturas al PC; el PC responde con el mismo ID, clase y confianza; el ESP32 aplica regla de decisión, enciende el LED correspondiente y devuelve el resultado final. Un timeout o ID incorrecto no permite aprobar. Calibrar umbrales de sensores antes de usarlos en la decisión.
@@ -34,6 +34,7 @@ USB serial a 115200 baudios, mensajes delimitados por salto de línea (JSON). El
 ```
 firmware/
 software/
+  collect.py
   train.py
   predict.py
   serial_comm.py
@@ -47,17 +48,17 @@ tests/
 README.md
 .gitignore
 ```
-Las imágenes y modelos grandes se mantienen fuera de Git o en almacenamiento apropiado. No publicar imágenes industriales sin autorización.
+Las fotografías de referencia, datos y modelos grandes se mantienen fuera de Git o en almacenamiento apropiado. No publicar imágenes industriales sin autorización.
 
 ## Hoja de ruta
 - [ ] 1. Definir defectos, criterios de aceptación y preparar entorno.
 - [ ] 2. Probar ESP32 y LEDs por separado.
 - [ ] 3. Calibrar LDR e IR con tapas reales y registrar mediciones.
 - [ ] 4. Preparar dataset etiquetado y división sin fuga de datos.
-- [ ] 5. Entrenar CNN y evaluar con conjunto de prueba independiente.
+- [ ] 5. Entrenar MLP y evaluar con conjunto de prueba independiente.
 - [ ] 6. Implementar comunicación serial con respuestas simuladas.
 - [ ] 7. Integrar inferencia real y decisión final del ESP32.
-- [ ] 8. Incorporar cámara en vivo e interfaz de inspección.
+- [ ] 8. Incorporar adquisición automática de sensores e interfaz de inspección.
 - [ ] 9. Evaluar prototipo y registrar errores, latencia y resultados.
 - [ ] 10. Diseñar transporte y mecanismo de rechazo, con protecciones y pruebas antes del uso industrial.
 
