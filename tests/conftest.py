@@ -204,3 +204,25 @@ def gray_image(value: int, width: int = 320, height: int = 240) -> np.ndarray:
     rng = np.random.default_rng(value)
     noise = rng.integers(-8, 9, (height, width, 3))
     return np.clip(value + noise, 0, 255).astype(np.uint8)
+
+
+# ---------------------------------------------------------------------------
+# Fase 8: escenas SIMULADAS para la inspección en tiempo real
+# ---------------------------------------------------------------------------
+# Fondo gris uniforme con ruido y "tapas" dibujadas con OpenCV. Sirven para
+# probar la lógica (presencia, estados, conteo), NO la exactitud real.
+
+SCENE_W, SCENE_H = 320, 240
+
+
+def scene(cap_value=None, center=None, radius=40, seed=0, background=90, extra=None):
+    """Fotograma BGR: fondo + disco opcional (``cap_value`` = gris del disco)."""
+    rng = np.random.default_rng(seed)
+    frame = np.full((SCENE_H, SCENE_W, 3), background, np.uint8)
+    if cap_value is not None:
+        cx, cy = center or (SCENE_W // 2, SCENE_H // 2)
+        cv2.circle(frame, (cx, cy), radius, (cap_value,) * 3, -1)
+    if extra is not None:
+        extra(frame)
+    noise = rng.integers(-3, 4, frame.shape)
+    return np.clip(frame.astype(int) + noise, 0, 255).astype(np.uint8)

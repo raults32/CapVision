@@ -119,6 +119,40 @@ foto ─► validación ─► decodificación (igual que el dataset) ─► pre
 
 La carga del modelo tardó 107 ms y la primera inferencia 98.6 ms. Eso equivale a ≈ 88 imágenes/s de capacidad de **cómputo**, no al ritmo de una línea de producción, porque faltan la cámara, el transporte y los actuadores. Hay que repetir la medición con el modelo entrenado.
 
+## Clasificación en tiempo real (Fase 8)
+Guía técnica: [docs/tiempo_real.md](docs/tiempo_real.md). Protocolo de prueba con tapas reales: [docs/protocolo_inspeccion.md](docs/protocolo_inspeccion.md).
+
+| Estado de la Fase 8 | |
+|---|---|
+| 1. Inspección en tiempo real implementada | ✅ |
+| 2. Probada con simulación | ✅ escenas sintéticas, video sintético y un modelo **sintético** (76 pruebas nuevas) |
+| 3. Modelo entrenado disponible | ❌ `models/modelo_taparroscas.keras` no existe |
+| 4. Validación física con la cámara | ⚠️ parcial: cámara integrada abierta, fondo calibrado, 15 s sin falsas detecciones con la escena quieta. **Pendiente:** el protocolo con tapas físicas |
+| 5. Clasificación de taparroscas reales | ❌ pendiente (no hay modelo) |
+
+**La Fase 8 no está completa:** el sistema funciona por simulación, pero falta validarlo con tapas físicas y no puede clasificar tapas reales sin un modelo entrenado.
+
+**Arquitectura** (secuencial, un solo hilo; el modelo se carga una vez):
+
+```text
+cámara/video ─► ROI (la de la recolección) ─► PresenceDetector (sustracción de fondo)
+            ─► InspectionManager (máquina de estados + histéresis)
+                 └─ solo en CLASSIFYING: TaparroscaClassifier.predict_array ─► PredictionStabilizer (ventana 5, mediana)
+            ─► InspectionResult (una por tapa) ─► SessionManager (CSV/JSONL) + PerformanceMonitor
+```
+
+- `software/presence_detector.py`: fondo calibrado con la mediana de 15 fotogramas de la ROI vacía (se rechaza si la escena se movió); en cada fotograma compensa el brillo con el anillo exterior de la ROI, calcula la diferencia, umbraliza, aplica morfología y analiza los contornos. Estados: `ROI_VACIA`, `POSIBLE_TAPA`, `TAPA_PRESENTE`, `MULTIPLES_OBJETOS`, `PRESENCIA_AMBIGUA` y `SIN_CALIBRAR`. No exige forma circular, porque una tapa deformada también debe inspeccionarse.
+- `software/inspection_manager.py`: `WAITING_FOR_CAP → CAP_DETECTED → STABILIZING → CLASSIFYING → APPROVED/REJECTED/REVIEW_REQUIRED → WAITING_FOR_REMOVAL`, además de `INCOMPLETE`, `ERROR` y `PAUSED`. La presencia exige 5 fotogramas **y** 150 ms; la estabilidad, 300 ms con un desplazamiento ≤ 5 %; la ausencia, 5 fotogramas **y** 300 ms. El tiempo máximo por tapa es de 4 s.
+- `software/prediction_stabilizer.py`: ventana de 5 scores con la estrategia `median` (también `mean`, `vote` y `consecutive`). Si la dispersión es > 0.30 o menos del 80 % de los scores coinciden, el resultado es `REVIEW_REQUIRED`. Usa el **mismo umbral** del modelo promovido.
+- `software/inspection_result.py`: `APPROVED`, `REJECTED`, `REVIEW_REQUIRED`, `INCOMPLETE` y `ERROR`. Solo APPROVED y REJECTED son decisiones válidas. **La ausencia de tapa no genera inspección y nunca se cuenta como defecto.**
+- `software/session_manager.py`: `sessions/session_AAAAMMDD_HHMMSS/` contiene `session_config.json`, `inspections.csv`, `inspections.jsonl`, `summary.json` y `evidence/` (solo con la tecla C). Registra cada inspección una sola vez. Los porcentajes se calculan sobre decisiones válidas y no son exactitud.
+- `software/performance_monitor.py`: FPS de captura y visualización, inferencias/s, inspecciones/min (≠ FPS) y la media, mediana y p95 de cada etapa.
+- `software/realtime_classifier.py` (`RealtimeInspector`, `CameraSource`, `VideoSource`) y `scripts/live_inspection.py` (ventana OpenCV **provisional**, no es la interfaz definitiva).
+
+**Duplicados:** cada ciclo de presencia recibe su propio `INS-000001`… y, tras la decisión, el sistema exige ver la ROI vacía de forma estable antes de aceptar otra tapa. Una tapa que permanece minutos frente a la cámara genera una sola inspección, y un parpadeo de 2 fotogramas no cuenta como retirada.
+
+**Controles:** Espacio pausa/reanuda · F calibra el fondo · R muestra la ROI · C guarda evidencia · S exporta el resumen · Q/Esc sale.
+
 ## Estado actual
 | Fase | Estado |
 |---|---|
@@ -129,6 +163,7 @@ La carga del modelo tardó 107 ms y la primera inferencia 98.6 ms. Eso equivale 
 | Fase 5 – Construcción de la CNN | **Completada**: arquitectura, compilación, pipeline `tf.data`, aumento de datos, base de entrenamiento, metadatos y pruebas técnicas. |
 | Fase 6 – Entrenamiento y evaluación | **Sistema implementado y probado técnicamente.** **Pendiente:** entrenamiento y evaluación reales (dataset real vacío). |
 | Fase 7 – Clasificación individual | **Motor de inferencia implementado y probado técnicamente** (modelo sintético). **Pendiente:** clasificación real (no hay modelo entrenado). |
+| Fase 8 – Clasificación en tiempo real | **Implementada y probada con simulación**; cámara real verificada en modo de solo presencia. **Pendiente:** protocolo con tapas físicas y clasificación real (no hay modelo). |
 
 Todavía no se ha entrenado ninguna red neuronal, así que no existe ninguna clasificación real de taparroscas.
 
@@ -163,8 +198,16 @@ Seleccion-de-Taparoscas-con-computo-Bioinspirado/
 │   ├── prediction_result.py      # resultado estructurado y estados de inspección (Fase 7)
 │   ├── prediction_logger.py      # historial de predicciones operativas (Fase 7)
 │   ├── result_overlay.py         # superposición del resultado sobre una copia (Fase 7)
+│   ├── presence_detector.py      # presencia por sustracción de fondo (Fase 8)
+│   ├── prediction_stabilizer.py  # ventana de scores y decisión estable (Fase 8)
+│   ├── inspection_result.py      # resultado de una inspección completa (Fase 8)
+│   ├── inspection_manager.py     # máquina de estados, una inspección por tapa (Fase 8)
+│   ├── session_manager.py        # carpetas de sesión, CSV/JSONL y resumen (Fase 8)
+│   ├── performance_monitor.py    # FPS, latencias e inspecciones por minuto (Fase 8)
+│   ├── realtime_classifier.py    # RealtimeInspector: cámara/video + presencia + CNN (Fase 8)
 │   └── app.py                    # base documentada – interfaz Tkinter
 ├── experiments/.gitkeep          # una carpeta por entrenamiento (no se sube a Git)
+├── sessions/                     # sesiones de inspección y calibración del fondo (se crea al usarse; no se sube)
 ├── models/
 │   ├── .gitkeep                  # modelos y versiones anteriores (no se suben a Git)
 │   └── metadata.json             # metadatos del modelo (sí se versiona; sin pesos)
@@ -189,9 +232,10 @@ Seleccion-de-Taparoscas-con-computo-Bioinspirado/
 │   ├── generate_training_report.py  # reporte y comparación de experimentos (Fase 6)
 │   ├── classify_image.py         # clasificación de una foto (--image/--select/--show/--json) (Fase 7)
 │   ├── classify_folder.py        # clasificación de una carpeta con exportación CSV/JSON (Fase 7)
-│   └── benchmark_inference.py    # medición del tiempo de inferencia (Fase 7)
+│   ├── benchmark_inference.py    # medición del tiempo de inferencia (Fase 7)
+│   └── live_inspection.py        # inspección en tiempo real con cámara o video (Fase 8)
 ├── tests/
-│   ├── conftest.py               # imágenes sintéticas en carpetas temporales
+│   ├── conftest.py               # imágenes, escenas y modelos sintéticos en carpetas temporales
 │   ├── test_environment.py
 │   ├── test_camera.py
 │   ├── test_image_processing.py
@@ -210,7 +254,13 @@ Seleccion-de-Taparoscas-con-computo-Bioinspirado/
 │   ├── test_predict.py
 │   ├── test_prediction_result.py
 │   ├── test_prediction_logger.py
-│   └── test_batch_classification.py
+│   ├── test_batch_classification.py
+│   ├── test_presence_detector.py
+│   ├── test_prediction_stabilizer.py
+│   ├── test_inspection_manager.py
+│   ├── test_realtime_classifier.py
+│   ├── test_session_manager.py
+│   └── test_performance_monitor.py
 ├── docs/
 │   ├── instalacion.md
 │   ├── camara.md
@@ -218,7 +268,9 @@ Seleccion-de-Taparoscas-con-computo-Bioinspirado/
 │   ├── red_neuronal.md           # explicación académica de la CNN
 │   ├── entrenamiento.md          # explicación académica del entrenamiento
 │   ├── evaluacion.md             # métricas, umbral y evaluación independiente
-│   └── inferencia.md             # cómo decide la red sobre una imagen nueva (Fase 7)
+│   ├── inferencia.md             # cómo decide la red sobre una imagen nueva (Fase 7)
+│   ├── tiempo_real.md            # presencia, máquina de estados y estabilización (Fase 8)
+│   └── protocolo_inspeccion.md   # prueba manual con taparroscas reales (Fase 8)
 ├── .vscode/                      # intérprete .venv y extensiones recomendadas
 ├── .gitignore
 ├── pytest.ini
@@ -235,6 +287,7 @@ Cambios justificados respecto a las estructuras propuestas:
 - `models/metadata.json` y `reports/model/` se versionan porque son texto pequeño que documenta el modelo; los pesos (`*.keras`) y los registros de entrenamiento no.
 - Los experimentos van en `experiments/` en la raíz, como propone la Fase 6. El modelo promovido se llama `models/modelo_taparroscas.keras`; el nombre `taparroscas_cnn.keras` de la Fase 5 nunca llegó a usarse.
 - `scripts/optimize_threshold.py` y `scripts/generate_training_report.py` reutilizan la lógica de `software/`, que es la que prueban los tests.
+- La Fase 8 añade `compute_inspection_roi` a `image_processing.py` (ROI centrada por defecto, desplazable o fija) y guarda la calibración del fondo en `sessions/calibration/`.
 - La Fase 7 añade `software/result_overlay.py` para que la superposición sea reutilizable en la Fase 8, y no crea un `software/camera.py` nuevo: la cámara ya existe desde la Fase 3.
 - Los manifiestos de división incluyen ahora la columna `roi` para que el pipeline recorte la misma región usada al capturar (los manifiestos antiguos sin ella siguen siendo válidos).
 
@@ -295,8 +348,13 @@ python -m pytest -v
 | Elegir la foto con un diálogo | `python -m scripts.classify_image --select --show` |
 | Clasificar una carpeta | `python -m scripts.classify_folder --source "C:\Fotos\Taparroscas" [--recursive] [--output-dir ruta]` |
 | Medir el rendimiento | `python -m scripts.benchmark_inference [--image foto.jpg] [--repetitions 200] [--untrained-architecture]` |
+| Inspección en vivo sin modelo (presencia y conteo) | `python -m scripts.live_inspection --camera 0 --presence-only --calibrate` |
+| Inspección en vivo con el modelo | `python -m scripts.live_inspection --camera 0 --calibrate [--model ruta] [--window 5] [--strategy median] [--roi x,y,w,h]` |
+| Inspección sobre un video | `python -m scripts.live_inspection --video "C:\Videos\tapas.mp4" --calibrate [--no-display]` |
 | Pruebas automatizadas | `python -m pytest -v` |
 | Prueba con cámara real | `python -m pytest -m hardware` |
+
+Controles de `live_inspection`: **Espacio** pausa · **F** calibrar fondo · **R** ROI · **C** evidencia · **S** resumen · **Q/Esc** salir.
 
 Controles de `collect_dataset`: **B** buena · **M** mala · **1–8** tipo de defecto · **N** nueva tapa física · **R** ROI · **U** deshacer (con confirmación) · **Q/Esc** salir.
 
@@ -312,7 +370,7 @@ Equipo de desarrollo: Windows 11 (AMD64), Python 3.12.7, 1–2 de diciembre de 2
 
 `python scripts/check_environment.py` → **entorno correcto**: 23 `[OK]` (Python, sistema operativo, entorno virtual, 8 librerías, Tkinter, 10 carpetas y CPU) y 1 `[AVISO]`: sin GPU, que es lo esperado en Windows nativo.
 
-`python -m pytest` → **379 pruebas aprobadas**, 0 fallidas (1 prueba de hardware excluida por defecto):
+`python -m pytest` → **455 pruebas aprobadas**, 0 fallidas (1 prueba de hardware excluida por defecto):
 
 | Archivo | Pruebas | Cubre |
 |---|---|---|
@@ -334,7 +392,15 @@ Equipo de desarrollo: Windows 11 (AMD64), Python 3.12.7, 1–2 de diciembre de 2
 | `test_predict.py` | 42 | TRUE/FALSE, ruta y matriz equivalentes, rutas con espacios y acentos, preprocesamiento idéntico al del entrenamiento, BGR→RGB, normalización una sola vez, gris y transparencia, imágenes inválidas (inexistente, formato, dañada, vacía, pequeña, NaN, tipo, canales), modelo no disponible o no entrenado, salidas NaN, infinitas, fuera de rango o con forma incorrecta, falta de memoria, límite del umbral, zona de revisión, modelo cargado una vez, pesos y archivos intactos, importación sin TensorFlow, benchmark |
 | `test_prediction_result.py` | 11 | Mapeo de clases, límite del umbral, revisión, errores sin clasificación inventada, estados inválidos, JSON con `null` |
 | `test_prediction_logger.py` | 7 | CSV y JSONL, sin duplicados entre sesiones, desactivable, error de escritura, sin fotos, exportación, separación de la evaluación |
+| `test_presence_detector.py` | 15 | ROI vacía, tapa clara y oscura, tapa deformada, objeto pequeño, borde, múltiples objetos, cambio moderado y brusco de luz, calibración rechazada por movimiento o pocos fotogramas, guardar/cargar, ROI configurable |
+| `test_prediction_stabilizer.py` | 11 | Decisiones consistentes, predicción aislada, inconsistencias alrededor del umbral, ventana incompleta, no mezclar inspecciones, 4 estrategias, parámetros inválidos |
+| `test_inspection_manager.py` | 19 | ROI vacía, tapa buena y mala, permanencia prolongada, retirada y segunda tapa, hueco breve, predicciones inconsistentes, aparición breve, presencia insuficiente, retirada antes de terminar, error de inferencia, modelo no disponible, imágenes inválidas, tiempo excedido, movimiento, tiempo real frente a fotogramas, pausa, solo presencia, recalibrar durante una inspección |
+| `test_realtime_classifier.py` | 17 | Integración completa con fuente simulada y modelo sintético: conteo, sin calibrar, desconexión de cámara, modelo inexistente o no entrenado, cierre durante una inspección, evidencia, recalibración, pausa, calibración reutilizada, solo presencia, no mezcla de resultados, tiempo del video, CLI con video y sin modelo, dibujo sobre una copia |
+| `test_session_manager.py` | 9 | Carpeta y configuración, no sobrescritura, CSV/JSONL idempotentes, porcentajes sobre decisiones válidas, sin porcentajes inventados, evidencia bajo demanda, sesión deshabilitada, errores de escritura |
+| `test_performance_monitor.py` | 5 | FPS con reloj simulado, sin datos, ventana deslizante, estadísticas, inspecciones/min ≠ FPS |
 | `test_batch_classification.py` | 18 | Lote con imágenes válidas, dañadas y otros archivos; recursivo; originales intactos; modelo cargado una vez; sin accuracy; CLI de lote e imagen (JSON, texto, rutas con espacios, código de salida, modelo pendiente, selector cancelado, filtros del diálogo); superposición sobre una copia con el color del estado |
+
+Las pruebas de las Fases 7 y 8 usan modelos **sintéticos** y escenas generadas; no son evidencia de precisión. Las de la Fase 8 cubren los 18 escenarios del enunciado.
 
 Las pruebas de la Fase 7 usan un modelo **sintético** cuyo score depende solo del brillo; no son evidencia de precisión.
 
@@ -360,6 +426,12 @@ Fase 7, con el proyecto real (sin modelo entrenado):
 - `python -m scripts.classify_image --image "...\tapa prueba.png"` → `MODELO_NO_DISPONIBLE`, `FALSE (no aprobada por problema operativo; NO es un defecto confirmado)` y `CLASIFICACIÓN REAL PENDIENTE` (salida 1).
 - `--image "C:\no existe\tapa 1.jpg"` → `IMAGEN_INVALIDA: No existe el archivo` y `--image README.md` → `Formato no compatible '.md'` (salida 1).
 - `python -m scripts.benchmark_inference --untrained-architecture --repetitions 100` → ver la tabla de la sección Fase 7. Con oneDNN activado, la inferencia tardaba ≈2 580 ms por imagen.
+
+Fase 8 (2 de diciembre de 2026, cámara integrada, DSHOW 1280×720, escena quieta frente a la cámara sin tapa):
+- `python -m scripts.live_inspection --camera 0 --presence-only --calibrate --no-display --max-seconds 15 --no-session` → fondo calibrado (ruido 0.8); 151 fotogramas; **≈9.9 FPS reales** (la cámara anuncia 30); detector de presencia 2.5 ms de media (p95 4.8 ms); fotograma completo 99 ms (dominado por la espera de la cámara); **0 ciclos de presencia** (sin falsas detecciones).
+- `python -m scripts.live_inspection --camera 0 --no-display` → `NO SE PUEDE INICIAR LA INSPECCIÓN: Modelo no disponible` y sugerencia de usar `--presence-only` (salida 1).
+- Video **sintético** con tapas simuladas y un modelo sintético: 3 inspecciones para 3 tapas, aparición breve ignorada. No es evidencia de precisión.
+- **No se ha probado con taparroscas físicas** ni con la ventana y las teclas en vivo: ver [docs/protocolo_inspeccion.md](docs/protocolo_inspeccion.md).
 
 Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW 1280×720 a ≈10 FPS medidos (abre en 3,1 s); MSMF 1280×720 a ≈30 FPS (abre en 19,6 s).
 
@@ -409,6 +481,12 @@ Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW
 - Durante las pruebas se corrigió el orden de las comprobaciones: con el modelo ausente, el lote informaba "imagen inválida" en lugar de "modelo no disponible". Ahora se verifica primero el modelo.
 - La franja de texto de `--show` se coloca encima de la imagen para no tapar la taparrosca.
 
+### Fase 8 – Clasificación en tiempo real
+- Módulos `presence_detector`, `prediction_stabilizer`, `inspection_result`, `inspection_manager`, `session_manager`, `performance_monitor` y `realtime_classifier`, y el script `live_inspection` (cámara o video, `--presence-only`).
+- Parámetros provisionales en `config.py`: ROI, presencia, histéresis, estabilización, tiempos y registro.
+- Fallos corregidos gracias a las pruebas: los valores por defecto ligados a `config` al importar impedían redirigir las sesiones en las pruebas (ahora se resuelven al ejecutar); una inspección cerrada dos veces dejaba la máquina bloqueada; el resumen fallaba en el modo de solo presencia (sin modelo); y con `--no-session` el resumen y los FPS no se mostraban.
+- Decisión: tras calibrar el fondo se exigen 300 ms de ROI vacía antes de aceptar la primera tapa, igual que entre dos tapas.
+
 ## Hoja de ruta
 - [x] Fase 1. Planeación.
 - [x] Fase 2. Entorno de desarrollo.
@@ -417,7 +495,7 @@ Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW
 - [x] Fase 5. Construcción de la CNN.
 - [ ] Fase 6. Entrenamiento y evaluación.
 - [ ] Fase 7. Clasificación individual. *(motor implementado y probado; falta un modelo entrenado)*
-- [ ] Fase 8. Clasificación en tiempo real.
+- [ ] Fase 8. Clasificación en tiempo real. *(implementada y probada por simulación; faltan validación física y modelo entrenado)*
 - [ ] Fase 9. Interfaz gráfica.
 - [ ] Fase 10. Pruebas finales.
 
@@ -438,6 +516,10 @@ Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW
 - El score sigmoide no es una certeza: `calibrated_confidence` queda en `null` mientras no se verifique la calibración.
 - Los conteos de `classify_folder` sobre fotos sin etiqueta no miden exactitud.
 - El tiempo medido es la capacidad de cómputo de la PC, no el ritmo de una línea de producción.
+- Tiempo real: la sustracción de fondo supone cámara fija, fondo uniforme e iluminación estable; los umbrales de área, tiempos y dispersión son provisionales.
+- Las tapas deben pasar de una en una con la ROI vacía entre ellas; una tapa del mismo tono que el fondo puede no detectarse.
+- La cámara integrada entrega ≈10 FPS con DSHOW; con 5 fotogramas de histéresis, confirmar la presencia o la ausencia tarda ≈0.5 s.
+- `live_inspection` es una ventana OpenCV provisional, no la interfaz definitiva (Fase 9).
 
 ## Pendientes
 **Validaciones manuales (requieren a una persona frente a la cámara):**
@@ -462,7 +544,12 @@ Mediciones de la cámara integrada (Fase 3, de noche con luz de interior): DSHOW
 - `python -m scripts.benchmark_inference --image <foto real>` con el modelo entrenado.
 - Decidir con el análisis de errores de validación si se justifica una zona de revisión (`review_margin`).
 
-**Fase 8 – Clasificación en tiempo real** (no iniciada; requiere autorización):
-- Integrar `CameraManager` con `TaparroscaClassifier.predict_array` cargando el modelo una sola vez.
-- Detectar la presencia de una tapa y su estabilidad antes de clasificar; no contar dos veces la misma tapa.
-- Mantener la vista previa fluida, registrar cada inspección y medir el ritmo real del sistema completo.
+**Fase 8 – Validación física** (no requiere modelo para la prueba A):
+- Ejecutar la prueba A de [docs/protocolo_inspeccion.md](docs/protocolo_inspeccion.md) con el montaje definitivo y tapas físicas; ajustar los umbrales de presencia y tiempos en `config.py` si hace falta.
+- Comprobar en vivo la ventana y las teclas Espacio/F/R/C/S/Q.
+- Cuando exista el modelo promovido: prueba B con tapas etiquetadas por una persona y documentar los resultados reales.
+
+**Fase 9 – Interfaz gráfica** (no iniciada; requiere autorización):
+- Sustituir la ventana OpenCV por la interfaz definitiva reutilizando `RealtimeInspector` (vista de cámara, estado, contadores, último resultado).
+- Controles para calibrar, pausar, exportar y elegir cámara/modelo; vista de la sesión y del historial.
+- Mensajes claros para modelo no disponible, cámara desconectada y fondo sin calibrar.

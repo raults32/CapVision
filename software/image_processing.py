@@ -199,3 +199,29 @@ def prepare_for_model(
     if size[0] == size[1] and region.shape[0] != region.shape[1]:
         region = make_square(region, aspect_strategy)
     return bgr_to_rgb(resize_image(region, size))
+
+
+def compute_inspection_roi(
+    frame_shape: tuple[int, ...],
+    size_ratio: float = config.ROI_SIZE_RATIO,
+    offset_x: float = config.ROI_OFFSET_X,
+    offset_y: float = config.ROI_OFFSET_Y,
+    rect: Rect | None = config.ROI_RECT,
+) -> Rect:
+    """ROI de la inspección en tiempo real (Fase 8), siempre dentro del fotograma.
+
+    - Con ``rect`` se usa ese rectángulo fijo (recortado a los límites).
+    - Si no, el cuadrado centrado de ``compute_centered_roi`` (el mismo de la
+      recolección del dataset) desplazado ``offset_x``/``offset_y`` (fracción
+      del ancho/alto). Se adapta a cualquier resolución.
+    """
+    if rect is not None:
+        x, y, w, h = rect
+        if w <= 0 or h <= 0:
+            raise ValueError(f"ROI inválida {rect}: ancho y alto deben ser positivos.")
+        return clamp_rect(rect, frame_shape)
+    x, y, w, h = compute_centered_roi(frame_shape, size_ratio)
+    height, width = int(frame_shape[0]), int(frame_shape[1])
+    x = min(max(0, x + int(offset_x * width)), width - w)
+    y = min(max(0, y + int(offset_y * height)), height - h)
+    return x, y, w, h

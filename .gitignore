@@ -76,3 +76,13 @@ logs/
 .env.*
 *.local.json
 secrets.*
+
+# Inspección en tiempo real (Fase 8): sesiones, calibración del fondo,
+# evidencias y videos de prueba (pueden mostrar fotos industriales o personas).
+sessions/
+evidence/
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.wmv

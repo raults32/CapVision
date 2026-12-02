@@ -291,3 +291,56 @@ DISPLAY_COLORS: dict[str, tuple[int, int, int]] = {
 # Medición del rendimiento.
 BENCHMARK_WARMUP: int = 5
 BENCHMARK_REPETITIONS: int = 50
+
+# ---------------------------------------------------------------------------
+# Inspección en tiempo real (Fase 8)
+# ---------------------------------------------------------------------------
+# La cámara usa CAMERA_* (Fase 3). El umbral, la entrada y el preprocesamiento
+# de la red se leen del modelo (Fase 7); aquí solo hay parámetros del video,
+# de la presencia y de la estabilización. TODOS son PROVISIONALES hasta
+# validarlos con el montaje físico y taparroscas reales.
+
+SESSIONS_DIR: Path = PROJECT_ROOT / "sessions"          # una carpeta por ejecución (fuera de Git)
+CALIBRATION_DIR: Path = SESSIONS_DIR / "calibration"   # fondo vacío de referencia (fuera de Git)
+
+# Región de inspección. Por defecto es la MISMA que en la recolección del
+# dataset (cuadrado centrado de lado ROI_SIZE_RATIO * lado menor), para que la
+# red vea el mismo encuadre que en el entrenamiento. Los desplazamientos
+# mueven el centro como fracción del ancho/alto; ROI_RECT fija (x, y, ancho, alto).
+ROI_OFFSET_X: float = 0.0
+ROI_OFFSET_Y: float = 0.0
+ROI_RECT: tuple[int, int, int, int] | None = None
+
+# Detección de presencia por diferencia con el fondo calibrado (OpenCV).
+PRESENCE_CALIBRATION_FRAMES: int = 15      # fotogramas promediados (mediana) para el fondo
+PRESENCE_CALIBRATION_MAX_NOISE: float = 12.0   # diferencia media máxima entre fotogramas de calibración
+PRESENCE_ANALYSIS_SIZE: int = 200          # la ROI se reduce a este lado para analizar (rapidez)
+PRESENCE_BLUR_KERNEL: int = 5              # suavizado gaussiano antes de comparar
+PRESENCE_DIFF_THRESHOLD: int = 30          # diferencia de gris (0-255) para considerar un píxel "cambiado"
+PRESENCE_MORPH_KERNEL: int = 5             # apertura/cierre morfológico para limpiar ruido
+PRESENCE_MIN_AREA_RATIO: float = 0.04      # área mínima del objeto (fracción de la ROI) para "presente"
+PRESENCE_POSSIBLE_AREA_RATIO: float = 0.01 # por encima de esto y por debajo del mínimo: "posible"
+PRESENCE_MAX_AREA_RATIO: float = 0.75      # por encima: ambiguo (cambio de luz o ROI cubierta)
+PRESENCE_EDGE_MARGIN: float = 0.02         # el objeto debe quedar a este margen del borde de la ROI
+PRESENCE_MAX_GLOBAL_CHANGE: float = 0.60   # fracción de la ROI cambiada que indica cambio de iluminación
+
+# Estabilización de presencia (histéresis por fotogramas Y por tiempo real).
+PRESENCE_FRAMES_ON: int = 5                # fotogramas seguidos "presente" para iniciar una inspección
+PRESENCE_FRAMES_OFF: int = 5               # fotogramas seguidos "vacía" para considerar retirada
+PRESENCE_MIN_ON_MS: float = 150.0          # además, tiempo mínimo presente antes de iniciar
+STABILIZATION_MS: float = 300.0            # tiempo quieta antes de clasificar
+STABILITY_MAX_SHIFT: float = 0.05          # movimiento máximo del centro (fracción de la ROI) para "quieta"
+MIN_ABSENCE_MS: float = 300.0              # ROI vacía al menos este tiempo antes de aceptar otra tapa
+
+# Estabilización de predicciones neuronales.
+PREDICTION_WINDOW: int = 5                 # predicciones válidas por inspección
+PREDICTION_STRATEGY: str = "median"        # "median", "mean", "vote" o "consecutive"
+PREDICTION_MAX_SPREAD: float = 0.30        # max - min de los scores; por encima: inestable -> revisión
+PREDICTION_MIN_AGREEMENT: float = 0.80     # fracción de fotogramas que deben coincidir con la decisión
+INFERENCE_INTERVAL_MS: float = 50.0        # intervalo mínimo entre inferencias de una inspección
+MAX_INSPECTION_MS: float = 4000.0          # tiempo máximo de una inspección -> REVIEW_REQUIRED
+MAX_INVALID_FRAMES: int = 10               # fotogramas inválidos seguidos -> REVIEW_REQUIRED
+
+# Registro.
+SESSION_LOG_ENABLED: bool = True
+EVIDENCE_FORMAT: str = "jpg"               # solo se guardan evidencias al pulsar C (nunca automáticamente)
