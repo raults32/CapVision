@@ -35,6 +35,7 @@ MAX_PYTHON = (3, 13)
 PACKAGES: dict[str, str] = {
     "TensorFlow": "tensorflow",
     "Keras": "keras",
+    "TensorBoard": "tensorboard",
     "OpenCV": "cv2",
     "NumPy": "numpy",
     "Matplotlib": "matplotlib",

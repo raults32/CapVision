@@ -178,13 +178,18 @@ TRAIN_SPLIT_PATH: Path = SPLITS_DIR / "train.csv"
 VALIDATION_SPLIT_PATH: Path = SPLITS_DIR / "validation.csv"
 TEST_SPLIT_PATH: Path = SPLITS_DIR / "test.csv"
 
-# Modelo. MODEL_PATH es el nombre reservado para el modelo FINAL entrenado
-# (formato nativo .keras). Un modelo sin entrenar nunca se guarda con ese nombre.
+# Modelo. MODEL_PATH es el nombre reservado para el modelo PROMOVIDO (entrenado
+# y evaluado; formato nativo .keras). Un modelo sin entrenar nunca usa ese nombre.
 MODEL_NAME: str = "taparroscas_cnn"
 MODEL_ARCHITECTURE_VERSION: str = "1.0"
-MODEL_PATH: Path = MODELS_DIR / f"{MODEL_NAME}.keras"
+MODEL_PATH: Path = MODELS_DIR / "modelo_taparroscas.keras"
 MODEL_METADATA_PATH: Path = MODELS_DIR / "metadata.json"
-EXPERIMENTS_DIR: Path = MODELS_DIR / "experiments"      # checkpoints por corrida (fuera de Git)
+CLASS_MAPPING_PATH: Path = MODELS_DIR / "class_mapping.json"
+EVALUATION_SUMMARY_PATH: Path = MODELS_DIR / "evaluation_summary.json"
+MODEL_VERSIONS_DIR: Path = MODELS_DIR / "versions"       # modelos promovidos anteriores (fuera de Git)
+
+# Experimentos de entrenamiento (Fase 6): una carpeta por corrida, fuera de Git.
+EXPERIMENTS_DIR: Path = PROJECT_ROOT / "experiments"
 
 # Reportes del modelo y del entrenamiento.
 REPORTS_PATH: Path = REPORTS_DIR
@@ -211,9 +216,26 @@ AUG_CONTRAST: float = 0.10        # ±10 %
 AUG_HORIZONTAL_FLIP: bool = False  # desactivado: el espejo invierte textos/logotipos impresos
 AUG_VERTICAL_FLIP: bool = False
 
-# Callbacks del entrenamiento (Fase 6).
-EARLY_STOPPING_PATIENCE: int = 8
-REDUCE_LR_PATIENCE: int = 4
+# Callbacks del entrenamiento (Fase 6). Todos monitorean val_loss (nunca test).
+EARLY_STOPPING_PATIENCE: int = 7
+REDUCE_LR_PATIENCE: int = 3
 REDUCE_LR_FACTOR: float = 0.5
 MIN_LEARNING_RATE: float = 1e-6
-USE_TENSORBOARD: bool = False     # requiere el paquete opcional "tensorboard"
+USE_TENSORBOARD: bool = True      # registros locales en experiments/<run>/logs
+USE_CLASS_WEIGHT: bool = True     # pesos calculados SOLO con train
+
+# Optimización del umbral (Fase 6), SOLO con el conjunto de validación.
+THRESHOLD_STEP: float = 0.01
+# Criterio por defecto: entre los umbrales cuya tasa de defectuosas aprobadas
+# (FP / (FP + TN)) no supere MAX_DEFECT_APPROVAL_RATE, elegir el que rechace
+# menos buenas. Alternativas: "youden" (máx. recall + especificidad - 1), "f1".
+THRESHOLD_CRITERION: str = "max_fpr"
+MAX_DEFECT_APPROVAL_RATE: float = 0.05     # PROVISIONAL: decisión del proyecto, no garantía
+MIN_GOOD_RECALL: float = 0.50              # si el umbral elegido aprueba menos buenas, se advierte
+NEAR_THRESHOLD_MARGIN: float = 0.10        # |score - umbral| menor = caso dudoso
+
+# Criterios PROVISIONALES para promover un modelo de "experimental" a
+# "aprobado_prototipo" (nunca implica aptitud industrial).
+PROMOTION_MIN_TEST_CAPS_PER_CLASS: int = SPLIT_RECOMMENDED_GROUPS_PER_CLASS
+PROMOTION_MAX_DEFECT_APPROVAL_RATE: float = MAX_DEFECT_APPROVAL_RATE
+PROMOTION_MIN_GOOD_RECALL: float = 0.80

@@ -93,3 +93,27 @@ def split_env(tmp_path, write_image):
 @pytest.fixture
 def manifest_writer():
     return write_manifest
+
+
+# --- Fase 6: dataset temporal completo (metadatos + división de la Fase 4) ------
+
+@pytest.fixture(scope="session")
+def phase6_dataset(tmp_path_factory):
+    """Dataset SINTÉTICO en una carpeta temporal, creado con DatasetManager y dataset_split.
+
+    14 taparroscas por clase (buenas claras, malas oscuras) para que una red
+    pequeña aprenda algo en pocas épocas. Solo sirve para pruebas técnicas:
+    sus métricas no dicen nada del desempeño real.
+    """
+    from software.dataset_split import split_records, write_split
+    root = tmp_path_factory.mktemp("fase6")
+    manager = DatasetManager(root / "dataset")
+    manager.ensure_structure()
+    n = 0
+    for label, (low, high) in (("buenas", (140, 240)), ("malas", (45, 140))):
+        for _ in range(14):
+            n += 1
+            manager.save_frame(synthetic_image(n, low=low, high=high), label, f"tapa_{n:04d}", lot_id="lote_01",
+                               defect_type="grieta" if label == "malas" else None)
+    write_split(split_records(manager.records), manager.splits_dir, manager.metadata_csv)
+    return manager.dataset_dir

@@ -41,8 +41,10 @@ reports/model/*
 !reports/model/.gitkeep
 !reports/model/model_summary.txt
 !reports/model/model_architecture.json
-# Registros de entrenamiento (Fase 6)
-reports/training/
+# Experimentos de entrenamiento (Fase 6): modelos, checkpoints, TensorBoard,
+# predicciones con rutas de imágenes y galerías de errores. Nada se sube.
+experiments/*
+!experiments/.gitkeep
 
 # --- Capturas de prueba de la cámara (Fase 3) ---
 captures/*
@@ -52,6 +54,9 @@ captures/*
 models/*
 !models/.gitkeep
 !models/metadata.json
+# Resúmenes pequeños del modelo promovido (texto, sin pesos)
+!models/class_mapping.json
+!models/evaluation_summary.json
 *.h5
 *.hdf5
 *.keras
