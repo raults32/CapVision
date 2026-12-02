@@ -1,0 +1,19 @@
+# Dependencias del proyecto (Python 3.12, Windows 64 bits)
+# Versiones exactas verificadas juntas con "pip check" y con las pruebas del proyecto.
+# Tkinter NO se instala con pip: viene incluido en el instalador de Python.
+
+# Redes neuronales (CPU en Windows nativo)
+tensorflow==2.22.0
+keras==3.15.1
+
+# Visión artificial y procesamiento de imágenes
+opencv-python==5.1.0.95
+pillow==13.0.0
+numpy==2.5.5
+
+# Evaluación y visualización
+scikit-learn==1.9.1
+matplotlib==3.11.2
+
+# Pruebas
+pytest==9.2.0

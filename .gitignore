@@ -1,0 +1,46 @@
+# --- Entornos virtuales ---
+.venv/
+venv/
+env/
+ENV/
+
+# --- Caché de Python ---
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# --- Archivos temporales y del sistema ---
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# --- Imágenes del dataset (se conserva solo la estructura) ---
+dataset/buenas/*
+!dataset/buenas/.gitkeep
+dataset/malas/*
+!dataset/malas/.gitkeep
+
+# --- Modelos neuronales y artefactos de entrenamiento ---
+models/*
+!models/.gitkeep
+*.h5
+*.hdf5
+*.keras
+*.tflite
+*.onnx
+*.pb
+*.ckpt*
+logs/
+
+# --- Configuración local sensible ---
+.env
+.env.*
+*.local.json
+secrets.*
