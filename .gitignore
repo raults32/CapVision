@@ -27,6 +27,16 @@ dataset/buenas/*
 dataset/malas/*
 !dataset/malas/.gitkeep
 
+# --- Metadatos y divisiones del dataset (pueden contener información privada) ---
+dataset/metadata/*
+!dataset/metadata/.gitkeep
+dataset/splits/*
+!dataset/splits/.gitkeep
+
+# --- Reportes generados ---
+reports/dataset/*
+!reports/dataset/.gitkeep
+
 # --- Capturas de prueba de la cámara (Fase 3) ---
 captures/*
 !captures/.gitkeep

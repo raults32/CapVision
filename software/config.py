@@ -22,14 +22,24 @@ BAD_DIR: Path = DATASET_DIR / "malas"
 MODELS_DIR: Path = PROJECT_ROOT / "models"
 CAPTURES_DIR: Path = PROJECT_ROOT / "captures"   # capturas de prueba (Fase 3), fuera de Git
 
+# Dataset (Fase 4)
+METADATA_DIR: Path = DATASET_DIR / "metadata"
+SPLITS_DIR: Path = DATASET_DIR / "splits"
+METADATA_CSV: Path = METADATA_DIR / "images.csv"
+REPORTS_DIR: Path = PROJECT_ROOT / "reports"
+DATASET_REPORTS_DIR: Path = REPORTS_DIR / "dataset"
+
 # Carpetas que deben existir para que el proyecto funcione.
 REQUIRED_DIRECTORIES: tuple[Path, ...] = (
     SOFTWARE_DIR,
     DATASET_DIR,
     GOOD_DIR,
     BAD_DIR,
+    METADATA_DIR,
+    SPLITS_DIR,
     MODELS_DIR,
     CAPTURES_DIR,
+    DATASET_REPORTS_DIR,
 )
 
 # ---------------------------------------------------------------------------
@@ -38,13 +48,18 @@ REQUIRED_DIRECTORIES: tuple[Path, ...] = (
 
 # Nombre de la carpeta del dataset -> etiqueta numérica.
 # 1 = TRUE = taparrosca aprobada; 0 = FALSE = taparrosca no aprobada.
+# El mapeo es EXPLÍCITO: nunca se deriva del orden alfabético de las carpetas
+# (que pondría "buenas" = 0 y "malas" = 1).
 CLASS_MAPPING: dict[str, int] = {
-    "malas": 0,
     "buenas": 1,
+    "malas": 0,
 }
 
 # Etiqueta numérica -> nombre de la clase (útil para mostrar resultados).
 LABEL_TO_CLASS: dict[int, str] = {label: name for name, label in CLASS_MAPPING.items()}
+
+# Nombre de la clase -> carpeta de imágenes originales.
+CLASS_DIRS: dict[str, Path] = {"buenas": GOOD_DIR, "malas": BAD_DIR}
 
 # ---------------------------------------------------------------------------
 # Parámetros PROVISIONALES
@@ -66,8 +81,9 @@ SPLIT_RATIOS: dict[str, float] = {         # PROVISIONAL: propuesta 70/15/15 del
 }
 CONFIDENCE_THRESHOLD: float = 0.5          # PROVISIONAL: se ajustará con el conjunto de validación
 
-# Extensiones de imagen aceptadas en el dataset.
-IMAGE_EXTENSIONS: tuple[str, ...] = (".jpg", ".jpeg", ".png", ".bmp")
+# Extensiones de imagen aceptadas en el dataset (WEBP solo si OpenCV puede
+# decodificarlo; la instalación actual sí puede).
+IMAGE_EXTENSIONS: tuple[str, ...] = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 
 # ---------------------------------------------------------------------------
 # Cámara y captura (Fase 3)
@@ -103,3 +119,45 @@ CAPTURE_PREFIX: str = "captura"            # captura_AAAAMMDD_HHMMSS.jpg
 # y la CNN usará entradas con relación de aspecto 1:1 (IMAGE_SIZE).
 ROI_SIZE_RATIO: float = 0.6                # PROVISIONAL: se ajustará con el montaje físico
 ROI_ENABLED_BY_DEFAULT: bool = True
+
+# ---------------------------------------------------------------------------
+# Dataset (Fase 4)
+# ---------------------------------------------------------------------------
+
+# Formato de las fotografías capturadas para el dataset. Se guarda siempre el
+# fotograma completo; las coordenadas de la ROI se registran en los metadatos.
+DATASET_CAPTURE_FORMAT: str = "jpg"
+DATASET_JPEG_QUALITY: int = 95
+
+# Valor usado cuando se desconoce la taparrosca física o el lote.
+PENDING_ID: str = "pendiente"
+
+# Tipos de defecto (metadato auxiliar; la clasificación sigue siendo binaria).
+DEFECT_TYPES: dict[str, str] = {
+    "perforacion": "Perforación",
+    "grieta": "Grieta",
+    "deformacion": "Deformación",
+    "rotura": "Rotura",
+    "defecto_superficial": "Defecto superficial",
+    "otro": "Otro",
+    "no_aplica": "No aplica",          # valor para las buenas
+    "sin_determinar": "Sin determinar",
+}
+DEFAULT_DEFECT: dict[str, str] = {"buenas": "no_aplica", "malas": "sin_determinar"}
+
+# Validación de imágenes: umbrales ORIENTATIVOS. Solo generan advertencias;
+# ninguna imagen se elimina automáticamente.
+MIN_IMAGE_WIDTH: int = 224                 # PROVISIONAL: igual a la entrada prevista de la CNN
+MIN_IMAGE_HEIGHT: int = 224
+BRIGHTNESS_MIN: float = 40.0               # brillo medio (0-255) por debajo = posible subexposición
+BRIGHTNESS_MAX: float = 215.0              # brillo medio por encima = posible sobreexposición
+BLUR_THRESHOLD: float = 100.0              # varianza del Laplaciano por debajo = posible desenfoque
+QUALITY_ANALYSIS_WIDTH: int = 640          # ancho al que se reduce la imagen antes de medir enfoque
+PERCEPTUAL_HASH_MAX_DISTANCE: int = 4      # bits distintos (de 64) para considerar fotos casi idénticas
+
+# División del dataset (las proporciones están en SPLIT_RATIOS y la semilla en RANDOM_SEED).
+SPLIT_MIN_GROUPS_PER_CLASS: int = 5        # por debajo se rechaza la división (no sería confiable)
+SPLIT_RECOMMENDED_GROUPS_PER_CLASS: int = 20  # por debajo se advierte
+
+# Meta orientativa de recolección (no garantiza ninguna precisión).
+TARGET_IMAGES_PER_CLASS: tuple[int, int] = (200, 500)
