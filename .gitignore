@@ -27,6 +27,10 @@ dataset/buenas/*
 dataset/malas/*
 !dataset/malas/.gitkeep
 
+# --- Capturas de prueba de la cámara (Fase 3) ---
+captures/*
+!captures/.gitkeep
+
 # --- Modelos neuronales y artefactos de entrenamiento ---
 models/*
 !models/.gitkeep

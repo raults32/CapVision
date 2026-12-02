@@ -20,6 +20,7 @@ DATASET_DIR: Path = PROJECT_ROOT / "dataset"
 GOOD_DIR: Path = DATASET_DIR / "buenas"
 BAD_DIR: Path = DATASET_DIR / "malas"
 MODELS_DIR: Path = PROJECT_ROOT / "models"
+CAPTURES_DIR: Path = PROJECT_ROOT / "captures"   # capturas de prueba (Fase 3), fuera de Git
 
 # Carpetas que deben existir para que el proyecto funcione.
 REQUIRED_DIRECTORIES: tuple[Path, ...] = (
@@ -28,6 +29,7 @@ REQUIRED_DIRECTORIES: tuple[Path, ...] = (
     GOOD_DIR,
     BAD_DIR,
     MODELS_DIR,
+    CAPTURES_DIR,
 )
 
 # ---------------------------------------------------------------------------
@@ -63,7 +65,41 @@ SPLIT_RATIOS: dict[str, float] = {         # PROVISIONAL: propuesta 70/15/15 del
     "test": 0.15,
 }
 CONFIDENCE_THRESHOLD: float = 0.5          # PROVISIONAL: se ajustará con el conjunto de validación
-CAMERA_INDEX: int = 0                      # PROVISIONAL: índice de cámara para OpenCV (Fase 3)
 
 # Extensiones de imagen aceptadas en el dataset.
 IMAGE_EXTENSIONS: tuple[str, ...] = (".jpg", ".jpeg", ".png", ".bmp")
+
+# ---------------------------------------------------------------------------
+# Cámara y captura (Fase 3)
+# ---------------------------------------------------------------------------
+# La resolución y los FPS son SOLICITADOS: la cámara puede entregar otros
+# valores. CameraManager consulta y reporta siempre los valores reales.
+
+CAMERA_INDEX: int = 0                      # 0 = primera cámara del sistema
+CAMERA_WIDTH: int = 1280                   # ancho solicitado (px)
+CAMERA_HEIGHT: int = 720                   # alto solicitado (px)
+CAMERA_FPS: int = 30                       # FPS solicitados
+
+# Backend de captura de OpenCV en Windows:
+#   "DSHOW" = DirectShow (rápido de abrir, compatible con la mayoría de webcams)
+#   "MSMF"  = Media Foundation (API moderna de Windows)
+#   "ANY"   = que OpenCV elija automáticamente
+CAMERA_BACKEND: str = "DSHOW"
+CAMERA_FALLBACK_BACKENDS: tuple[str, ...] = ("MSMF", "ANY")  # se prueban en orden si falla el principal
+
+# Códec solicitado a la cámara. "MJPG" permite 720p a 30 FPS en muchas webcams
+# USB con DirectShow; usar None para no solicitar ninguno.
+CAMERA_FOURCC: str | None = "MJPG"
+
+# Lecturas fallidas consecutivas antes de considerar la cámara desconectada.
+CAMERA_MAX_READ_FAILURES: int = 30
+
+CAPTURE_FORMAT: str = "jpg"                # formato de las capturas
+CAPTURE_JPEG_QUALITY: int = 95             # calidad JPG (0-100)
+CAPTURE_PREFIX: str = "captura"            # captura_AAAAMMDD_HHMMSS.jpg
+
+# Región de inspección (ROI): cuadrado centrado cuyo lado es una fracción del
+# lado menor del fotograma. Es cuadrada porque las taparroscas son circulares
+# y la CNN usará entradas con relación de aspecto 1:1 (IMAGE_SIZE).
+ROI_SIZE_RATIO: float = 0.6                # PROVISIONAL: se ajustará con el montaje físico
+ROI_ENABLED_BY_DEFAULT: bool = True
