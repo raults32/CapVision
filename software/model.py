@@ -25,6 +25,7 @@ inicialización aleatoria reproducible (``config.RANDOM_SEED``).
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
@@ -33,6 +34,7 @@ import numpy as np
 import tensorflow as tf
 
 from software import config
+from software.preprocessing import CapROI, NORMALIZED_INPUT_NAME, PREPROCESSING_VERSION, uses_normalized_input
 
 # Estados del ciclo de vida del modelo (se registran en models/metadata.json).
 STATE_BUILT = "construido"
@@ -60,6 +62,7 @@ def build_model(
     dense_units: int = config.DENSE_UNITS,
     dropout_rate: float = config.DROPOUT_RATE,
     name: str = config.MODEL_NAME,
+    normalized_input: bool = False,
 ) -> keras.Model:
     """Construye la CNN con la API funcional de Keras (sin compilar).
 
@@ -81,8 +84,9 @@ def build_model(
     if not 0.0 <= dropout_rate < 1.0:
         raise ValueError("dropout_rate debe estar en [0, 1).")
 
-    inputs = keras.Input(shape=tuple(int(d) for d in input_shape), name="imagen_rgb")
-    x = keras.layers.Rescaling(1.0 / 255, name="normalizacion")(inputs)
+    input_name = NORMALIZED_INPUT_NAME if normalized_input else "imagen_rgb"
+    inputs = keras.Input(shape=tuple(int(d) for d in input_shape), name=input_name)
+    x = inputs if normalized_input else keras.layers.Rescaling(1.0 / 255, name="normalizacion")(inputs)
     for i, filters in enumerate(conv_filters, start=1):
         x = keras.layers.Conv2D(filters, (3, 3), padding="same", activation="relu", name=f"conv{i}")(x)
         x = keras.layers.MaxPooling2D((2, 2), name=f"maxpool{i}")(x)
@@ -183,6 +187,7 @@ def build_metadata(
     states: list[str],
     model_file: str | None = None,
     extra: dict | None = None,
+    preprocessing: CapROI | None = None,
 ) -> dict:
     """Describe el modelo de forma que la inferencia pueda reproducir el preprocesamiento."""
     unknown = [s for s in states if s not in MODEL_STATES]
@@ -217,6 +222,17 @@ def build_metadata(
         "keras_version": keras.__version__,
         "updated": datetime.now().isoformat(timespec="seconds"),
     }
+    if uses_normalized_input(model):
+        crop = preprocessing if preprocessing is not None else CapROI.from_env()
+        data["input"]["color_order"] = "gris replicado"
+        data["preprocessing"] = {
+            "version": PREPROCESSING_VERSION,
+            "function": "software.preprocessing.preprocess_cap_image",
+            "roi": asdict(crop),
+            "steps": ["recorte central", "escala de grises", "CLAHE", "redimensionado"],
+            "dtype_input": "float32 [0, 1]",
+        }
+        data["normalization"] = "preprocess_cap_image divide los píxeles por 255"
     if extra:
         data.update(extra)
     return data

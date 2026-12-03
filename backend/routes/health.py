@@ -36,10 +36,15 @@ def model_info(request: Request) -> ModelInfoResponse:
     if model.ready:
         info = model.info
         validated = bool(info.validated) and "provisional" not in str(info.threshold_status or "")
+        threshold_status = info.threshold_status
+        if model.preprocessing is not None:
+            roi.update(asdict(model.preprocessing))
+            threshold_status = "configurado por API (probabilidad de defecto)"
+            validated = False
         return ModelInfoResponse(ready=True, model_name=info.model_name, model_version=info.model_version,
                                  input_size=[info.input_height, info.input_width, info.input_channels],
-                                 class_mapping=dict(info.class_mapping), threshold=info.threshold,
-                                 threshold_status=info.threshold_status, threshold_validated=validated,
+                                 class_mapping=dict(info.class_mapping), threshold=model.threshold,
+                                 threshold_status=threshold_status, threshold_validated=validated,
                                  model_status=info.model_status, roi=roi, inspection=p,
                                  message="Modelo cargado.")
     meta = model.metadata()

@@ -37,6 +37,7 @@ from software import data_pipeline as dp
 from software import experiment_manager as em
 from software import model as cnn
 from software.augmentation import build_augmentation, describe_augmentation
+from software.preprocessing import CapROI
 
 
 class TrainingError(RuntimeError):
@@ -283,6 +284,7 @@ def train_model(
     early_stopping_patience: int | None = None,
     extra_callbacks: list | None = None,
     should_stop=None,
+    gradcam: bool = False,
 ) -> dict:
     """Entrena la CNN con train/validation y registra todo en un experimento nuevo.
 
@@ -303,9 +305,12 @@ def train_model(
     info = preflight(splits_dir, dataset_dir, check_dataset=check_dataset, check_similar=check_similar)
     train_s, val_s = info["samples"]["train"], info["samples"]["validation"]
 
-    aug_block = build_augmentation() if hp["augmentation"] else None
-    weights = dp.compute_class_weights(train_s) if hp["class_weight"] else None
-    model = cnn.build_model((*size, config.IMAGE_CHANNELS), dropout_rate=hp["dropout_rate"])
+    preprocessing = CapROI.from_env()
+    aug_block = build_augmentation(seed=hp["random_seed"], normalized_input=True) if hp["augmentation"] else None
+    counts = dp.class_counts(train_s)
+    imbalanced = len(set(counts.values())) > 1
+    weights = dp.compute_class_weights(train_s) if hp["class_weight"] and imbalanced else None
+    model = cnn.build_model((*size, config.IMAGE_CHANNELS), dropout_rate=hp["dropout_rate"], normalized_input=True)
     cnn.compile_model(model, learning_rate=hp["learning_rate"])
 
     exp = em.create_experiment(name, experiments_dir, extra={
@@ -313,6 +318,7 @@ def train_model(
                          "parameters": cnn.count_params(model),
                          "layers": [type(l).__name__ for l in model.layers]},
         "hyperparameters": hp,
+        "preprocessing": cnn.build_metadata(model, [], preprocessing=preprocessing)["preprocessing"],
         "augmentation_layers": describe_augmentation(aug_block) if aug_block is not None else [],
         "class_weights": {str(k): round(v, 4) for k, v in weights.items()} if weights else None,
         "dataset": info["stats"],
@@ -330,8 +336,8 @@ def train_model(
             print(f"AVISO: {w}")
 
     train_ds = dp.make_dataset(train_s, hp["batch_size"], training=True, augmentation=aug_block,
-                               image_size=size, seed=hp["random_seed"])
-    val_ds = dp.make_dataset(val_s, hp["batch_size"], training=False, image_size=size)
+                               image_size=size, seed=hp["random_seed"], preprocessing=preprocessing)
+    val_ds = dp.make_dataset(val_s, hp["batch_size"], training=False, image_size=size, preprocessing=preprocessing)
     monitor = EpochMonitor(hp["epochs"], verbose)
     callbacks = build_callbacks(exp.checkpoint_path, exp.history_csv,
                                 exp.logs_dir if tensorboard else None, monitor,
@@ -372,15 +378,18 @@ def train_model(
     if status == em.STATUS_COMPLETED:
         shutil.copy2(exp.checkpoint_path, exp.best_model_path)
         best = cnn.load_model(exp.best_model_path)
-        x_val, _ = next(iter(val_ds))
+        x_val, y_val = next(iter(val_ds))
         cnn.check_prediction(best, x_val)                      # carga y salida válidas
         meta = cnn.build_metadata(best, [cnn.STATE_BUILT, cnn.STATE_COMPILED, cnn.STATE_TRAINED],
-                                  model_file=exp.best_model_path.name,
+                                  model_file=exp.best_model_path.name, preprocessing=preprocessing,
                                   extra={"experiment_id": exp.run_id, "training_date": exp.load_config()["created"],
                                          "images_used": {k: v["images"] for k, v in info["stats"].items()},
                                          "evaluation_status": "pendiente"})
         cnn.write_metadata(meta, exp.metadata_path)
         result["model_path"] = str(exp.best_model_path)
+        if gradcam:
+            from software.gradcam import save_validation_gradcam
+            result["gradcam_path"] = str(save_validation_gradcam(best, x_val, y_val, exp.plots_dir / "gradcam.png"))
 
     from software.training_visualizer import diagnose_learning, plot_history
     plots = plot_history(history, exp.plots_dir, exp.run_id, b_epoch)
@@ -402,11 +411,13 @@ def train_model(
 # ---------------------------------------------------------------------------
 
 def synthetic_dataset(n: int = 8, batch_size: int = 4, seed: int = config.RANDOM_SEED,
-                      training: bool = False, augmentation=None) -> tf.data.Dataset:
+                      training: bool = False, augmentation=None, normalized_input: bool = False) -> tf.data.Dataset:
     """Tensores aleatorios en memoria (forma de entrada real). NUNCA se escriben a disco."""
     rng = np.random.default_rng(seed)
     h, w = config.IMAGE_SIZE
     images = rng.integers(0, 256, size=(n, h, w, 3)).astype(np.float32)
+    if normalized_input:
+        images = np.repeat(images[..., :1], 3, axis=-1) / np.float32(255)
     labels = np.array([[i % 2] for i in range(n)], dtype=np.float32)
     ds = tf.data.Dataset.from_tensor_slices((images, labels))
     if training:
@@ -417,7 +428,7 @@ def synthetic_dataset(n: int = 8, batch_size: int = 4, seed: int = config.RANDOM
     return ds.prefetch(tf.data.AUTOTUNE)
 
 
-def _real_datasets(max_images: int, batch_size: int, augmentation):
+def _real_datasets(max_images: int, batch_size: int, augmentation, preprocessing: CapROI):
     """Toma unas pocas imágenes reales si hay división válida; ``None`` si el dataset está vacío."""
     try:
         samples = dp.load_split_samples(("train", "validation"))
@@ -428,26 +439,28 @@ def _real_datasets(max_images: int, batch_size: int, augmentation):
             return None
         raise
     train_s, val_s = samples["train"][:max_images], samples["validation"][:max_images]
-    return (dp.make_dataset(train_s, batch_size, training=True, augmentation=augmentation),
-            dp.make_dataset(val_s, batch_size, training=False))
+    return (dp.make_dataset(train_s, batch_size, training=True, augmentation=augmentation,
+                            preprocessing=preprocessing),
+            dp.make_dataset(val_s, batch_size, training=False, preprocessing=preprocessing))
 
 
 def smoke_test(max_images: int = 8, batch_size: int = 4, write_metadata: bool = False) -> dict:
     """Comprueba forward, backward, callbacks y guardado con pocos lotes (no son métricas)."""
     set_seeds()
     result: dict = {"kind": "prueba_tecnica", "metrics_are_valid": False}
-    augmentation = build_augmentation() if config.AUGMENTATION_ENABLED else None
-    data = _real_datasets(max_images, batch_size, augmentation)
+    preprocessing = CapROI.from_env()
+    augmentation = build_augmentation(normalized_input=True) if config.AUGMENTATION_ENABLED else None
+    data = _real_datasets(max_images, batch_size, augmentation, preprocessing)
     if data is None:
         result["data_source"] = "sintetica (dataset real vacío)"
-        train_ds = synthetic_dataset(8, batch_size, training=True, augmentation=augmentation)
-        val_ds = synthetic_dataset(4, batch_size, seed=config.RANDOM_SEED + 1)
+        train_ds = synthetic_dataset(8, batch_size, training=True, augmentation=augmentation, normalized_input=True)
+        val_ds = synthetic_dataset(4, batch_size, seed=config.RANDOM_SEED + 1, normalized_input=True)
     else:
         result["data_source"] = f"real (máx. {max_images} imágenes por conjunto)"
         train_ds, val_ds = data
     result["augmentation"] = describe_augmentation(augmentation) if augmentation is not None else []
 
-    model = cnn.create_model()
+    model = cnn.create_model(normalized_input=True)
     result["parameters"] = cnn.count_params(model)
     x_val, _ = next(iter(val_ds))
     result["forward"] = cnn.check_prediction(model, x_val)
@@ -481,6 +494,7 @@ def smoke_test(max_images: int = 8, batch_size: int = 4, write_metadata: bool = 
     if write_metadata:
         meta = cnn.build_metadata(
             model, [cnn.STATE_BUILT, cnn.STATE_COMPILED, cnn.STATE_TECH_TESTED], model_file=None,
+            preprocessing=preprocessing,
             extra={"augmentation": result["augmentation"], "notes": "Modelo no entrenado: no existe archivo de pesos."},
         )
         result["metadata_path"] = str(cnn.write_metadata(meta).relative_to(config.PROJECT_ROOT))
@@ -512,6 +526,8 @@ def print_result(result: dict) -> None:
         print(f"Mejor época: {result['best_epoch']} (val_loss {result['best_val_loss']:.4f})")
     if result.get("model_path"):
         print(f"Mejor modelo: {result['model_path']}")
+    if result.get("gradcam_path"):
+        print(f"Grad-CAM de validación: {result['gradcam_path']}")
     for item in result["diagnosis"]["findings"]:
         print(f"- {item}")
     if result["status"] == em.STATUS_COMPLETED:
@@ -530,6 +546,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-class-weight", action="store_true", help="no usar pesos de clase")
     parser.add_argument("--no-tensorboard", action="store_true", help="no escribir registros de TensorBoard")
     parser.add_argument("--no-similar", action="store_true", help="omitir la búsqueda de casi duplicados (lenta)")
+    parser.add_argument("--gradcam", action="store_true", help="guardar Grad-CAM de un lote de validación")
     parser.add_argument("--smoke-test", action="store_true", help="prueba técnica con datos sintéticos")
     return parser.parse_args(argv)
 
@@ -552,6 +569,7 @@ def main(argv: list[str] | None = None) -> int:
             class_weight=False if args.no_class_weight else None,
             tensorboard=config.USE_TENSORBOARD and not args.no_tensorboard,
             check_similar=not args.no_similar,
+            gradcam=args.gradcam,
         )
     except dp.EmptyDatasetError as exc:
         print(f"ENTRENAMIENTO REAL PENDIENTE: {exc}")

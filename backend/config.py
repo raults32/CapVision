@@ -16,6 +16,7 @@ from pathlib import Path
 from software import config as sw
 
 PROJECT_ROOT = sw.PROJECT_ROOT
+DEFECT_THRESHOLD = 0.70
 
 
 def _env(name: str, default, kind=str):
@@ -70,6 +71,11 @@ class Settings:
     # Orígenes extra para CORS (solo desarrollo; con el proxy de Vite no hace falta)
     cors_origins: list[str] = field(default_factory=lambda: [o for o in _env("CORS_ORIGINS", "").split(",") if o])
     check_quality: bool = field(default_factory=lambda: _env("QUALITY_WARNINGS", True, bool))
+    defect_threshold: float = field(default_factory=lambda: _env("DEFECT_THRESHOLD", DEFECT_THRESHOLD, float))
+
+    def __post_init__(self):
+        if not 0 < self.defect_threshold < 1:
+            raise ValueError("TAPAVISION_DEFECT_THRESHOLD debe estar entre 0 y 1 (excluidos).")
 
     @property
     def cert_file(self) -> Path:

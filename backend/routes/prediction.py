@@ -15,7 +15,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 
 from backend import schemas as s
-from backend.services.classifier_service import (MESSAGES, PREDICTION_STATUS, ImageRejected, compute_roi,
+from backend.services.classifier_service import (MESSAGES, PREDICTION_STATUS, ImageRejected,
                                                  decode_image)
 from software.presence_detector import CalibrationError
 
@@ -96,6 +96,16 @@ async def calibrate(session_id: str, request: Request, frames: list[UploadFile] 
 
 # -- Clasificación ----------------------------------------------------------------------
 
+def _defect_fields(label, score, threshold, configured=None) -> dict:
+    defect_threshold = configured
+    if defect_threshold is None and threshold is not None:
+        defect_threshold = round(1 - threshold, 15)
+    return {
+        "clase": label.capitalize() if label else None,
+        "probabilidad_defecto": round(1 - score, 4) if score is not None else None,
+        "umbral_usado": defect_threshold if score is not None else None,
+    }
+
 @router.post("/predict", response_model=s.PredictionResponse, responses={413: {"model": s.ErrorResponse},
                                                                          415: {"model": s.ErrorResponse},
                                                                          422: {"model": s.ErrorResponse}})
@@ -122,6 +132,7 @@ async def predict(request: Request, image: UploadFile = File(...), session_id: s
     except ImageRejected as exc:
         return _error(exc.http_status, s.INVALID_IMAGE, str(exc), seq)
     st.model.ensure_loaded()
+    defect_threshold = st.settings.defect_threshold if st.model.preprocessing is not None else None
 
     if session is not None:
         def run():
@@ -129,6 +140,8 @@ async def predict(request: Request, image: UploadFile = File(...), session_id: s
                 return session.process(frame, now_ms)
         fields = await _with_slot(request, run)
         fields.setdefault("message", MESSAGES.get(fields["status"], ""))
+        fields.update(_defect_fields(fields.get("label"), fields.get("score"), fields.get("threshold"),
+                                     defect_threshold))
         return s.PredictionResponse(success=True, prediction_id=prediction_id, session_id=session_id, seq=seq,
                                     mode="session", window=st.settings.inspection.window,
                                     processing_time_ms=(time.perf_counter() - received) * 1000.0,
@@ -136,7 +149,7 @@ async def predict(request: Request, image: UploadFile = File(...), session_id: s
                                     **fields)
 
     h, w = frame.shape[:2]
-    roi = compute_roi(frame.shape, st.settings)
+    roi = st.model.roi(frame.shape)
     base = dict(success=True, prediction_id=prediction_id, seq=seq, mode="single", roi=list(roi), frame_size=[w, h])
     if not st.model.ready:
         return s.PredictionResponse(**base, status=s.MODEL_UNAVAILABLE,
@@ -154,4 +167,5 @@ async def predict(request: Request, image: UploadFile = File(...), session_id: s
         score=result.score_good, threshold=result.threshold, prediction_count=1 if result.is_prediction else 0,
         inference_time_ms=result.inference_time_ms, model_version=result.model_version,
         processing_time_ms=(time.perf_counter() - received) * 1000.0,
-        warnings=list(result.warnings) + ["Fotografía individual: sin detección de presencia ni estabilización."])
+        warnings=list(result.warnings) + ["Fotografía individual: sin detección de presencia ni estabilización."],
+        **_defect_fields(result.class_name if decided else None, result.score_good, result.threshold, defect_threshold))

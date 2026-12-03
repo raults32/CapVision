@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import math
 import time
+from decimal import Decimal
 from pathlib import Path
 
 import numpy as np
@@ -40,6 +41,7 @@ from software import image_processing as ip
 from software.dataset_manager import read_image
 from software.model_loader import LoadedModel, ModelInfo, ModelLoadError, ModelLoader
 from software.prediction_result import PredictionResult, error_result, prediction_result
+from software.preprocessing import preprocess_cap_image
 
 
 class ImageValidationError(ValueError):
@@ -186,13 +188,14 @@ class TaparroscaClassifier:
 
     def __init__(self, model_path: Path | str = config.MODEL_PATH, metadata_path: Path | str | None = None,
                  review_margin: float | None = None, check_quality: bool = config.INFERENCE_QUALITY_CHECKS,
-                 allow_untrained: bool = False):
+                 allow_untrained: bool = False, defect_threshold: float | None = None):
         if review_margin is not None and not 0.0 < review_margin < 0.5:
             raise ValueError("review_margin debe estar en (0, 0.5).")
         self.model_path = Path(model_path)
         self.loader = ModelLoader(self.model_path, metadata_path, allow_untrained=allow_untrained)
         self._review_margin = review_margin
         self.check_quality = check_quality
+        self._defect_threshold = defect_threshold
         self._loaded: LoadedModel | None = None
 
     # -- Modelo --------------------------------------------------------------
@@ -234,7 +237,10 @@ class TaparroscaClassifier:
         conversión a ``float32`` sin normalizar.
         """
         info = self.load()
-        rgb = ip.prepare_for_model(image, roi, info.input_size, info.aspect_strategy)
+        if info.preprocessing is not None:
+            rgb = preprocess_cap_image(image, size=info.input_size, crop=info.preprocessing, roi=roi)
+        else:
+            rgb = ip.prepare_for_model(image, roi, info.input_size, info.aspect_strategy)
         return np.expand_dims(rgb.astype(np.float32), axis=0)
 
     def predict_score(self, batch: np.ndarray) -> float:
@@ -259,10 +265,20 @@ class TaparroscaClassifier:
         raw = raw.numpy() if hasattr(raw, "numpy") else raw
         return validate_score(raw)
 
+    @property
+    def decision_threshold(self) -> float:
+        info = self.load()
+        if info.preprocessing is None or self._defect_threshold is None:
+            return info.threshold
+        # El comparador histórico es P(buena) >= límite. El siguiente flotante
+        # representa P(buena) > complemento, con el empate a favor de defecto.
+        cutoff = float(1 - Decimal(str(self._defect_threshold)))
+        return min(1.0, math.nextafter(cutoff, math.inf))
+
     def interpret(self, score: float, **extra) -> PredictionResult:
         """Convierte un score válido en un ``PredictionResult`` con el umbral del modelo."""
         info = self.load()
-        return prediction_result(score, info.threshold, self.review_margin,
+        return prediction_result(score, self.decision_threshold, self.review_margin,
                                  model_path=info.model_path, model_version=info.model_version, **extra)
 
     # -- API pública ---------------------------------------------------------

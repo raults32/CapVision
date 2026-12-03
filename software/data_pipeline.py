@@ -40,6 +40,7 @@ from software import config
 from software.dataset_manager import read_image
 from software.dataset_split import SPLIT_NAMES, check_leakage
 from software.image_processing import ImageError, parse_roi, prepare_for_model
+from software.preprocessing import CapROI, preprocess_cap_image
 
 REQUIRED_COLUMNS = ("image_id", "relative_path", "label", "class_id", "cap_id", "group_id")
 
@@ -199,13 +200,17 @@ def load_image(
     roi: str = "",
     size: tuple[int, int] = config.IMAGE_SIZE,
     aspect_strategy: str = config.ASPECT_STRATEGY,
+    preprocessing: CapROI | None = None,
 ) -> np.ndarray:
     """Lee y preprocesa una imagen (RGB ``uint8``, forma ``size + (3,)``)."""
     image = read_image(Path(path))
     if image is None:
         raise PipelineError(f"No se pudo leer o decodificar la imagen {path}.")
     try:
-        out = prepare_for_model(image, parse_roi(roi), size, aspect_strategy)
+        if preprocessing is not None:
+            out = preprocess_cap_image(image, size=size, crop=preprocessing)
+        else:
+            out = prepare_for_model(image, parse_roi(roi), size, aspect_strategy)
     except (ImageError, ValueError) as exc:
         raise PipelineError(f"Imagen inválida {path}: {exc}") from exc
     if out.shape != (size[0], size[1], 3):
@@ -233,6 +238,7 @@ def make_dataset(
     image_size: tuple[int, int] = config.IMAGE_SIZE,
     aspect_strategy: str = config.ASPECT_STRATEGY,
     seed: int = config.RANDOM_SEED,
+    preprocessing: CapROI | None = None,
 ) -> tf.data.Dataset:
     """Crea un ``tf.data.Dataset`` de lotes ``(imágenes float32 0-255, etiquetas (n, 1))``.
 
@@ -256,12 +262,13 @@ def make_dataset(
         ds = ds.shuffle(len(samples), seed=seed, reshuffle_each_iteration=True)
 
     def _load(path: bytes, roi: bytes) -> np.ndarray:
-        return load_image(path.decode("utf-8"), roi.decode("utf-8"), (height, width), aspect_strategy)
+        return load_image(path.decode("utf-8"), roi.decode("utf-8"), (height, width), aspect_strategy,
+                          preprocessing).astype(np.float32, copy=False)
 
     def _map(path, roi, label):
-        image = tf.numpy_function(_load, [path, roi], tf.uint8, name="leer_imagen")
+        image = tf.numpy_function(_load, [path, roi], tf.float32, name="leer_imagen")
         image.set_shape((height, width, 3))
-        return tf.cast(image, tf.float32), label
+        return image, label
 
     ds = ds.map(_map, num_parallel_calls=tf.data.AUTOTUNE, deterministic=not training)
     ds = ds.batch(batch_size)

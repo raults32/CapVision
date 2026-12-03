@@ -37,6 +37,7 @@ from software import experiment_manager as em
 from software import model as cnn
 from software import threshold_optimizer as to
 from software import training_visualizer as tv
+from software.preprocessing import CapROI, uses_normalized_input
 
 SPLITS = ("validation", "test")
 
@@ -134,12 +135,15 @@ def confusion_matrix(y_true, scores, threshold: float) -> np.ndarray:
 # ---------------------------------------------------------------------------
 
 def predict_split(model, split: str, splits_dir: Path, dataset_dir: Path,
-                  batch_size: int = config.BATCH_SIZE) -> list[dict]:
+                  batch_size: int = config.BATCH_SIZE, *, preprocessing: CapROI | None = None) -> list[dict]:
     """Scores del modelo para cada imagen del conjunto (sin aumento, orden fijo)."""
     samples = dp.load_split_samples((split,), splits_dir, dataset_dir)[split]
     rows = {r["image_id"]: r for r in dp.read_manifest(Path(splits_dir) / f"{split}.csv")}
     # Resolución del propio modelo: un experimento puede entrenarse con otra entrada que config.py.
-    ds = dp.make_dataset(samples, batch_size, training=False, image_size=tuple(int(d) for d in model.input_shape[1:3]))
+    if uses_normalized_input(model) != (preprocessing is not None):
+        raise EvaluationError("El perfil de preprocesamiento del experimento no coincide con el modelo.")
+    ds = dp.make_dataset(samples, batch_size, training=False, image_size=tuple(int(d) for d in model.input_shape[1:3]),
+                         preprocessing=preprocessing)
     scores = np.asarray(model.predict(ds, verbose=0)).ravel()
     if scores.shape[0] != len(samples) or not np.all(np.isfinite(scores)):
         raise EvaluationError("Las predicciones no son válidas (cantidad distinta o valores no finitos).")
@@ -217,7 +221,8 @@ def evaluate_run(
     thr, thr_source = resolve_threshold(exp, split, threshold, allow_default_threshold)
 
     model = cnn.load_model(exp.best_model_path)
-    preds = predict_split(model, split, splits_dir, dataset_dir)
+    preprocessing = CapROI.from_metadata(cfg.get("preprocessing", {}))
+    preds = predict_split(model, split, splits_dir, dataset_dir, preprocessing=preprocessing)
     y = np.array([p["label"] for p in preds])
     s = np.array([p["score"] for p in preds])
     metrics = compute_metrics(y, s, thr)
@@ -313,6 +318,8 @@ def promote_model(run: str = "latest", experiments_dir: Path = config.EXPERIMENT
     # Forma real del modelo (no la de config): la resolución puede haberse cambiado al entrenar.
     probe = np.random.default_rng(config.RANDOM_SEED).integers(0, 256, (4, *model.input_shape[1:]))
     probe = probe.astype(np.float32)
+    if uses_normalized_input(model):
+        probe /= 255
     tmp_copy = exp.path / "evaluation" / "promotion_check.keras"
     model.save(tmp_copy)
     same = np.allclose(model.predict(probe, verbose=0), cnn.load_model(tmp_copy).predict(probe, verbose=0), atol=1e-6)
@@ -336,7 +343,8 @@ def promote_model(run: str = "latest", experiments_dir: Path = config.EXPERIMENT
     status, reasons = promotion_status(test["metrics"], test_caps)
     shutil.copy2(exp.best_model_path, target)
     meta = cnn.build_metadata(model, [cnn.STATE_BUILT, cnn.STATE_COMPILED, cnn.STATE_TRAINED, cnn.STATE_VALIDATED],
-                              model_file=target.name)
+                              model_file=target.name,
+                              preprocessing=CapROI.from_metadata(cfg.get("preprocessing", {})))
     meta.update({
         "experiment_id": exp.run_id,
         "training_date": cfg.get("created"),

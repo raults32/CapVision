@@ -34,6 +34,7 @@ from software import model as cnn  # noqa: E402
 from software import threshold_optimizer as to  # noqa: E402
 from software import training_visualizer as tv  # noqa: E402
 from software.evaluate import EvaluationError, check_manifests_unchanged, predict_split  # noqa: E402
+from software.preprocessing import CapROI  # noqa: E402
 
 
 def optimize(
@@ -55,7 +56,9 @@ def optimize(
         raise EvaluationError(f"{exp.run_id} ya se evaluó en test: el umbral está congelado. "
                               "Para cambiarlo entrene un experimento nuevo y use un test independiente.")
     check_manifests_unchanged(exp, splits_dir)
-    preds = predict_split(cnn.load_model(exp.best_model_path), "validation", splits_dir, dataset_dir)
+    preprocessing = CapROI.from_metadata(exp.load_config().get("preprocessing", {}))
+    preds = predict_split(cnn.load_model(exp.best_model_path), "validation", splits_dir, dataset_dir,
+                          preprocessing=preprocessing)
     y = np.array([p["label"] for p in preds])
     s = np.array([p["score"] for p in preds])
     rows = to.sweep(y, s, step)

@@ -166,6 +166,13 @@ cámara/video ─► ROI (la de la recolección) ─► PresenceDetector (sustra
 **Controles:** Espacio pausa/reanuda · F calibra el fondo · R muestra la ROI · C guarda evidencia · S exporta el resumen · Q/Esc sale.
 
 ## Aplicación web móvil (Fase 9)
+
+### Preprocesamiento CLAHE y umbral de defecto
+
+Las nuevas corridas de `python -m software.train --gradcam` guardan un modelo que usa el recorte central, escala de grises y CLAHE. El mapa Grad-CAM se guarda en `plots/gradcam.png` dentro del experimento. La proporción inicial de la ROI es 0.50 del lado menor del fotograma. Con el montaje original se busca que la taparrosca ocupe aproximadamente el 65 % del ancho del recorte. Ajusta `TAPAVISION_CAP_ROI_SIZE_RATIO`, `TAPAVISION_CAP_ROI_OFFSET_X` y `TAPAVISION_CAP_ROI_OFFSET_Y` antes de entrenar. Los desplazamientos se expresan como fracciones del ancho y alto del fotograma. FastAPI recupera los valores del modelo entrenado.
+
+`POST /api/predict` conserva los campos de la interfaz y añade `clase`, `probabilidad_defecto` y `umbral_usado`. Con un modelo CLAHE, la configuración `TAPAVISION_DEFECT_THRESHOLD` tiene un valor inicial de 0.70. Una probabilidad de defecto igual o superior produce `Mala`. Los modelos anteriores se cargan con el preprocesamiento y el umbral de sus metadatos. Evalúa el nuevo modelo con tapas buenas y malas fotografiadas bajo los mismos fondos y montajes antes de activarlo para la inspección.
+
 El iPhone abre `https://<IP-de-la-PC>:8000`, activa la cámara trasera y envía ~2 fotogramas por segundo (una sola petición a la vez) al backend local, que ejecuta la CNN y devuelve **TRUE** (buena, clase 1) o **FALSE** (mala, clase 0). Una sola pantalla: nombre, indicador de conexión, cámara con recuadro de inspección, resultado grande (✓ TAPARROSCA BUENA verde · ✕ TAPARROSCA MALA rojo · ESPERANDO TAPARROSCA · ANALIZANDO · REQUIERE REVISIÓN · errores específicos), score, iniciar/detener cámara, calibrar fondo y contadores. Si no hay cámara se puede tomar o elegir una foto.
 
 ```powershell

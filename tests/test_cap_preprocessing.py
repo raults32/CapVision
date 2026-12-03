@@ -1,13 +1,14 @@
 import cv2
-import keras
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.config import Settings
+from backend.config import Settings, WebInspectionParams
 from backend.main import create_app
 from software import data_pipeline, model
 from software.augmentation import build_augmentation
+from tests.conftest import scene
+from tests.test_web_backend import send, start_session
 
 
 def test_preprocesamiento_coincide_con_opencv_y_carga_de_entrenamiento(tmp_path):
@@ -56,16 +57,30 @@ def test_api_nueva_usa_clahe_y_umbral_de_defecto(tmp_path):
     model.write_metadata(model.build_metadata(cnn, [model.STATE_TRAINED], model_file=path.name,
                                               preprocessing=crop), path.with_name("metadata.json"))
     image = np.random.default_rng(3).integers(0, 256, (96, 120, 3), dtype=np.uint8)
-    classifier = TaparroscaClassifier(path)
+    classifier = TaparroscaClassifier(path, defect_threshold=0.7)
+    assert classifier.interpret(0.30).class_name == "mala"
+    assert classifier.interpret(0.31).class_name == "buena"
     np.testing.assert_array_equal(classifier.prepare_input(image)[0],
                                   preprocess_cap_image(image, size=(32, 32), crop=crop))
     encoded = cv2.imencode(".png", image)[1].tobytes()
-    with TestClient(create_app(Settings(model_path=path))) as client:
+    inspection = WebInspectionParams(stabilization_ms=0.0)
+    with TestClient(create_app(Settings(model_path=path, inspection=inspection))) as client:
         response = client.post("/api/predict", files={"image": ("tapa.png", encoded, "image/png")})
         assert response.status_code == 200
         assert response.json()["clase"] == "Mala"
         assert response.json()["probabilidad_defecto"] == 0.8
         assert response.json()["umbral_usado"] == 0.7
+        session = start_session(client)
+        height, width = scene().shape[:2]
+        center = (width // 2, height // 2 + int(height * crop.offset_y))
+        frames = [send(client, session, scene(None if seq <= 3 else 235, center=center, seed=seq), seq)
+                  for seq in range(1, 14)]
+        final = [frame for frame in frames if frame["status"] == "REJECTED"]
+        assert len(final) == 1, [frame["status"] for frame in frames]
+        result = final[0]
+        assert result["clase"] == "Mala"
+        assert result["probabilidad_defecto"] == 0.8
+        assert result["umbral_usado"] == 0.7
     with TestClient(create_app(Settings(model_path=path, defect_threshold=0.85))) as client:
         response = client.post("/api/predict", files={"image": ("tapa.png", encoded, "image/png")})
         assert response.json()["clase"] == "Buena"

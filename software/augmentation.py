@@ -34,6 +34,7 @@ def build_augmentation(
     vertical_flip: bool = config.AUG_VERTICAL_FLIP,
     seed: int | None = config.RANDOM_SEED,
     fill_mode: str = "reflect",
+    normalized_input: bool = False,
 ) -> keras.Sequential:
     """Crea el bloque de aumento. Un parámetro en 0 desactiva esa transformación.
 
@@ -44,6 +45,14 @@ def build_augmentation(
         brightness: fracción del rango 0-255 (0.1 = ±25 niveles aprox.).
         contrast: fracción de cambio de contraste (0.1 = ±10 %).
     """
+    if normalized_input:
+        layers = [
+            keras.layers.RandomFlip("horizontal", seed=seed, name="aug_espejo"),
+            keras.layers.RandomTranslation(0, 0.10, fill_mode=fill_mode, seed=seed, name="aug_traslacion"),
+            keras.layers.RandomBrightness(0.08, value_range=(0, 1), seed=seed, name="aug_brillo"),
+            keras.layers.RandomContrast(0.08, value_range=(0, 1), seed=seed, name="aug_contraste"),
+        ]
+        return keras.Sequential(layers, name="aumento_datos")
     for nombre, valor, maximo in (
         ("rotation", rotation, 0.25), ("translation", translation, 0.3), ("zoom", zoom, 0.5),
         ("brightness", brightness, 0.5), ("contrast", contrast, 0.5),

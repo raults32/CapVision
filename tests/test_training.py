@@ -235,8 +235,10 @@ def test_smoke_test_sintetico(monkeypatch):
         raise dp.EmptyDatasetError("vacío")
     monkeypatch.setattr(dp, "load_split_samples", vacio)
     antes = sorted(p.name for d in config.CLASS_DIRS.values() for p in d.iterdir())
+    model_before = em.file_sha256(config.MODEL_PATH) if config.MODEL_PATH.exists() else None
     result = train.smoke_test()
     assert result["data_source"].startswith("sintetica") and result["metrics_are_valid"] is False
     assert result["backward"]["callbacks_ok"] and result["save_load_ok"]
     assert sorted(p.name for d in config.CLASS_DIRS.values() for p in d.iterdir()) == antes
-    assert not config.MODEL_PATH.exists()
+    model_after = em.file_sha256(config.MODEL_PATH) if config.MODEL_PATH.exists() else None
+    assert model_before == model_after

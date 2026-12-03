@@ -25,10 +25,11 @@ import json
 import math
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from software import config
+from software.preprocessing import CapROI, uses_normalized_input
 
 # Estado registrado en los metadatos (igual a software.model.STATE_TRAINED; se
 # repite aquí para no importar TensorFlow solo por validar los metadatos).
@@ -78,6 +79,7 @@ class ModelInfo:
     load_time_ms: float
     evaluation_summary: dict | None = None
     warnings: list[str] = field(default_factory=list)
+    preprocessing: CapROI | None = None
 
     @property
     def input_size(self) -> tuple[int, int]:
@@ -85,7 +87,7 @@ class ModelInfo:
         return (self.input_height, self.input_width)
 
     def to_dict(self) -> dict:
-        data = dict(self.__dict__)
+        data = asdict(self)
         data["input_size"] = list(self.input_size)
         return data
 
@@ -249,7 +251,17 @@ class ModelLoader:
         activation = getattr(getattr(layers[-1], "activation", None), "__name__", None) if layers else None
         if activation != "sigmoid":
             raise IncompatibleModelError(f"La última capa usa '{activation}'; se espera sigmoide.")
-        if not any(type(layer).__name__ == "Rescaling" for layer in layers):
+        try:
+            preprocessing = CapROI.from_metadata(meta.get("preprocessing", {}))
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise IncompatibleModelError("El perfil de preprocesamiento CLAHE es inválido.") from exc
+        normalized = uses_normalized_input(model)
+        if normalized != (preprocessing is not None):
+            raise IncompatibleModelError("El perfil de preprocesamiento no coincide con la entrada del modelo.")
+        has_rescaling = any(type(layer).__name__ == "Rescaling" for layer in layers)
+        if normalized and has_rescaling:
+            raise IncompatibleModelError("La entrada CLAHE ya está normalizada; el modelo contiene Rescaling.")
+        if not normalized and not has_rescaling:
             raise IncompatibleModelError(
                 "El modelo no contiene la capa Rescaling: el preprocesamiento del proyecto no normaliza fuera del modelo."
             )
@@ -302,6 +314,7 @@ class ModelLoader:
             load_time_ms=load_ms,
             evaluation_summary=summary,
             warnings=warnings,
+            preprocessing=CapROI.from_metadata(meta.get("preprocessing", {})),
         )
         self._loaded = LoadedModel(model=model, info=info)
         return self._loaded

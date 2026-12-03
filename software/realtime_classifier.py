@@ -166,6 +166,8 @@ class RealtimeInspector:
         self.stabilizer = stabilizer or PredictionStabilizer()
         self.params = params or im.InspectionParams()
         self.roi_rect = roi_rect
+        self._default_roi_size = roi_size_ratio is None
+        self._default_roi_offset = roi_offset is None
         self.roi_size_ratio = config.ROI_SIZE_RATIO if roi_size_ratio is None else float(roi_size_ratio)
         self.roi_offset = (config.ROI_OFFSET_X, config.ROI_OFFSET_Y) if roi_offset is None else tuple(roi_offset)
         self.threshold_override = threshold_override
@@ -192,6 +194,12 @@ class RealtimeInspector:
                 raise RealtimeError(f"Modelo no disponible: {exc}") from exc
             if not self.model_info.trained:
                 raise RealtimeError("El modelo no está entrenado: no se permite la clasificación operativa.")
+            preprocessing = getattr(self.model_info, "preprocessing", None)
+            if preprocessing is not None:
+                if self._default_roi_size:
+                    self.roi_size_ratio = preprocessing.size_ratio
+                if self._default_roi_offset:
+                    self.roi_offset = (preprocessing.offset_x, preprocessing.offset_y)
             threshold, version = self.model_info.threshold, self.model_info.model_version
             if self.threshold_override is not None:
                 threshold = self.threshold_override
@@ -216,7 +224,11 @@ class RealtimeInspector:
 
     def _classify(self, roi_image: np.ndarray):
         """Llama a la red sobre la ROI (ya recortada) y registra los tiempos."""
-        result = self.classifier.predict_array(roi_image)
+        if getattr(self.model_info, "preprocessing", None) is not None:
+            height, width = roi_image.shape[:2]
+            result = self.classifier.predict_array(roi_image, roi=(0, 0, width, height))
+        else:
+            result = self.classifier.predict_array(roi_image)
         self.monitor.tick("inference")
         self.monitor.add_duration("preprocessing", result.preprocessing_time_ms)
         self.monitor.add_duration("inference", result.inference_time_ms)

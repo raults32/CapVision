@@ -49,6 +49,9 @@ class PredictionResponse(BaseModel):
     message: str
     label: Literal["buena", "mala"] | None = None
     class_id: Literal[0, 1] | None = None
+    clase: Literal["Buena", "Mala"] | None = None
+    probabilidad_defecto: float | None = None
+    umbral_usado: float | None = None
     approved: bool = False
     score: float | None = Field(None, description="Probabilidad de BUENA (salida sigmoide); agregada si hay ventana")
     threshold: float | None = None

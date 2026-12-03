@@ -104,7 +104,8 @@ class ModelService:
         if self._factory is not None:
             return self._factory(self.settings.model_path)
         from software.predict import TaparroscaClassifier
-        return TaparroscaClassifier(self.settings.model_path, check_quality=self.settings.check_quality)
+        return TaparroscaClassifier(self.settings.model_path, check_quality=self.settings.check_quality,
+                                    defect_threshold=self.settings.defect_threshold)
 
     def load(self) -> bool:
         """Intenta cargar el modelo. Nunca lanza: deja el motivo en ``error`` (sin rutas internas)."""
@@ -143,6 +144,19 @@ class ModelService:
     def ready(self) -> bool:
         return self.classifier is not None
 
+    @property
+    def preprocessing(self):
+        return getattr(self.info, "preprocessing", None)
+
+    @property
+    def threshold(self) -> float:
+        return getattr(self.classifier, "decision_threshold", self.info.threshold)
+
+    def roi(self, frame_shape: tuple[int, ...]) -> ip.Rect:
+        if self.preprocessing is not None:
+            return self.preprocessing.rect(frame_shape)
+        return compute_roi(frame_shape, self.settings)
+
     def ensure_loaded(self) -> bool:
         """Reintenta cada ``model_retry_s`` si no hay modelo (p. ej. tras entrenar y promover uno)."""
         if self.ready:
@@ -164,6 +178,10 @@ class ModelService:
             return {}
 
     def predict(self, image: np.ndarray, roi: ip.Rect | None = None) -> PredictionResult:
+        if roi is None and self.preprocessing is not None:
+            # En modo continuo, la detección de presencia ya recortó el fotograma.
+            height, width = image.shape[:2]
+            roi = (0, 0, width, height)
         return self.classifier.predict_array(image, roi)
 
 
@@ -204,7 +222,7 @@ class InspectionSession:
                                      max_inspection_ms=p.max_inspection_ms, max_invalid_frames=p.max_invalid_frames)
         manager = im.InspectionManager(
             self.model.predict if ready else None,           # sin modelo: solo presencia (no clasifica)
-            self.model.info.threshold if ready else None,
+            self.model.threshold if ready else None,
             self.model.info.model_version if ready else None,
             session_id=self.session_id,
             stabilizer=PredictionStabilizer(window=p.window, strategy=p.strategy),
@@ -229,7 +247,7 @@ class InspectionSession:
         if self.manager.is_active:
             raise pdet.CalibrationError("Hay una inspección en curso: retire la taparrosca antes de calibrar.")
         shape = frames[0].shape
-        roi = compute_roi(shape, self.settings)
+        roi = self.model.roi(shape)
         info = self.detector.calibrate([ip.crop_roi(f, roi) for f in frames], roi, shape)
         self.frame_shape, self.roi = shape[:2], roi
         self.manager = self._new_manager()
@@ -250,8 +268,15 @@ class InspectionSession:
                           "message": "Cambió la orientación o la resolución de la cámara: vuelva a calibrar."}
         if not self.detector.is_calibrated:
             return out | {"status": s.NOT_CALIBRATED, "message": MESSAGES[s.NOT_CALIBRATED],
-                          "roi": list(compute_roi(frame.shape, self.settings))}
+                          "roi": list(self.model.roi(frame.shape))}
         self._refresh_manager()
+        if self.roi != self.model.roi(frame.shape):
+            self.detector.reset()
+            self.frame_shape = self.roi = None
+            self.manager = self._new_manager()
+            return out | {"status": s.NOT_CALIBRATED,
+                          "message": "Cambió la región del modelo: vuelva a calibrar el fondo.",
+                          "roi": list(self.model.roi(frame.shape))}
         out["roi"] = list(self.roi)
         roi_image = ip.crop_roi(frame, self.roi)
         presence = self.detector.detect(roi_image)
