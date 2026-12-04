@@ -5,7 +5,7 @@
     "height": 128,
     "width": 128,
     "channels": 3,
-    "color_order": "RGB"
+    "color_order": "gris replicado"
   },
   "class_mapping": {
     "buenas": 1,
@@ -15,42 +15,213 @@
   "output_activation": "sigmoid",
   "output_meaning": "probabilidad de que la taparrosca sea buena (clase 1)",
   "preprocessing": {
-    "function": "software.image_processing.prepare_for_model",
+    "version": "clahe_v1",
+    "function": "software.preprocessing.preprocess_cap_image",
+    "roi": {
+      "size_ratio": 0.5,
+      "offset_x": 0.0,
+      "offset_y": 0.0,
+      "focus_cap": true
+    },
     "steps": [
-      "recorte de ROI si existe",
-      "cuadrado sin deformar (pad)",
-      "redimensionado a 128x128 (INTER_AREA al reducir)",
-      "BGR -> RGB"
+      "recorte central",
+      "escala de grises",
+      "CLAHE",
+      "redimensionado"
     ],
-    "aspect_strategy": "pad",
-    "dtype_input": "uint8 0-255 convertido a float32"
+    "dtype_input": "float32 [0, 1]"
   },
-  "normalization": "capa Rescaling(1/255) dentro del modelo (una sola vez)",
+  "normalization": "preprocess_cap_image divide los píxeles por 255",
   "decision_threshold": 0.5,
-  "threshold_status": "provisional (se ajustará con validación en la Fase 6)",
+  "threshold_status": "max_fpr",
   "states": [
     "construido",
     "compilado",
-    "probado_tecnicamente"
+    "entrenado",
+    "validado"
   ],
-  "trained": false,
-  "validated": false,
+  "trained": true,
+  "validated": true,
   "parameters": {
     "trainable": 101569,
     "non_trainable": 0,
     "total": 101569
   },
-  "model_file": null,
+  "model_file": "modelo_taparroscas.keras",
   "production_format": ".keras",
   "tensorflow_version": "2.22.0",
   "keras_version": "3.15.1",
-  "updated": "2026-12-01T23:40:38",
-  "augmentation": [
-    "aug_rotacion",
-    "aug_traslacion",
-    "aug_zoom",
-    "aug_brillo",
-    "aug_contraste"
+  "updated": "2026-12-03T17:22:43",
+  "experiment_id": "run_20261203_170926_clahe_bordes_tapa",
+  "training_date": "2026-12-03T17:09:26",
+  "validation_metrics": {
+    "n_images": 41,
+    "n_buenas": 25,
+    "n_malas": 16,
+    "threshold": 0.5,
+    "tp": 25,
+    "tn": 16,
+    "fp": 0,
+    "fn": 0,
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "specificity": 1.0,
+    "false_positive_rate": 0.0,
+    "false_negative_rate": 0.0,
+    "defect_approval_rate": 0.0,
+    "defect_detection_rate": 1.0,
+    "good_rejection_rate": 0.0,
+    "balanced_accuracy": 1.0,
+    "roc_auc": 1.0,
+    "average_precision": 1.0,
+    "average_precision_defects": 1.0,
+    "brier_score": 0.004198,
+    "undefined": {},
+    "calibration": [
+      {
+        "bin": "0.0-0.2",
+        "count": 15,
+        "mean_score": 0.0143,
+        "fraction_good": 0.0
+      },
+      {
+        "bin": "0.2-0.4",
+        "count": 1,
+        "mean_score": 0.3527,
+        "fraction_good": 0.0
+      },
+      {
+        "bin": "0.8-1.0",
+        "count": 25,
+        "mean_score": 0.9668,
+        "fraction_good": 1.0
+      }
+    ],
+    "per_class": {
+      "malas (0)": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 16.0
+      },
+      "buenas (1)": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 25.0
+      }
+    }
+  },
+  "validation_metrics_at_selected_threshold": {
+    "threshold": 0.5,
+    "tp": 25,
+    "tn": 16,
+    "fp": 0,
+    "fn": 0,
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "specificity": 1.0,
+    "defect_approval_rate": 0.0,
+    "defect_detection_rate": 1.0,
+    "good_rejection_rate": 0.0,
+    "defects_approved": 0,
+    "goods_rejected": 0
+  },
+  "test_metrics": {
+    "n_images": 40,
+    "n_buenas": 25,
+    "n_malas": 15,
+    "threshold": 0.5,
+    "tp": 25,
+    "tn": 13,
+    "fp": 2,
+    "fn": 0,
+    "accuracy": 0.95,
+    "precision": 0.925926,
+    "recall": 1.0,
+    "f1": 0.961538,
+    "specificity": 0.866667,
+    "false_positive_rate": 0.133333,
+    "false_negative_rate": 0.0,
+    "defect_approval_rate": 0.133333,
+    "defect_detection_rate": 0.866667,
+    "good_rejection_rate": 0.0,
+    "balanced_accuracy": 0.933333,
+    "roc_auc": 1.0,
+    "average_precision": 1.0,
+    "average_precision_defects": 1.0,
+    "brier_score": 0.031702,
+    "undefined": {},
+    "calibration": [
+      {
+        "bin": "0.0-0.2",
+        "count": 12,
+        "mean_score": 0.0307,
+        "fraction_good": 0.0
+      },
+      {
+        "bin": "0.2-0.4",
+        "count": 1,
+        "mean_score": 0.3413,
+        "fraction_good": 0.0
+      },
+      {
+        "bin": "0.6-0.8",
+        "count": 2,
+        "mean_score": 0.7179,
+        "fraction_good": 0.0
+      },
+      {
+        "bin": "0.8-1.0",
+        "count": 25,
+        "mean_score": 0.9544,
+        "fraction_good": 1.0
+      }
+    ],
+    "per_class": {
+      "malas (0)": {
+        "precision": 1.0,
+        "recall": 0.866667,
+        "f1-score": 0.928571,
+        "support": 15.0
+      },
+      "buenas (1)": {
+        "precision": 0.925926,
+        "recall": 1.0,
+        "f1-score": 0.961538,
+        "support": 25.0
+      }
+    }
+  },
+  "images_used": {
+    "train": {
+      "buenas": 112,
+      "malas": 70
+    },
+    "validation": {
+      "buenas": 25,
+      "malas": 16
+    },
+    "test": {
+      "buenas": 25,
+      "malas": 15
+    }
+  },
+  "training_status": "entrenado",
+  "evaluation_status": "evaluado en test (repetido)",
+  "model_status": "experimental",
+  "status_reasons": [
+    "test tiene 15 taparroscas 'malas' (< 20)",
+    "tasa de defectuosas aprobadas 0.133333 > 0.05"
   ],
-  "notes": "Modelo no entrenado: no existe archivo de pesos."
+  "known_limitations": [
+    "Evaluado solo con el dataset y el montaje del proyecto; no garantiza aptitud industrial.",
+    "El score sigmoide no está necesariamente calibrado (ver tabla de calibración).",
+    "test tiene 15 taparroscas 'malas' (< 20)",
+    "tasa de defectuosas aprobadas 0.133333 > 0.05"
+  ]
 }

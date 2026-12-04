@@ -184,6 +184,16 @@ class ModelService:
             roi = (0, 0, width, height)
         return self.classifier.predict_array(image, roi)
 
+    def predict_cap(self, roi_image: np.ndarray, cap_box: ip.Rect | None) -> PredictionResult:
+        """Clasifica la ROI usando la caja de la tapa del detector de presencia (fondo calibrado).
+
+        Sin caja se comporta igual que ``predict``.
+        """
+        if cap_box is None:
+            return self.predict(roi_image)
+        height, width = roi_image.shape[:2]
+        return self.classifier.predict_array(roi_image, (0, 0, width, height), cap_box=cap_box)
+
 
 # ---------------------------------------------------------------------------
 # Sesiones de inspección (una por celular)
@@ -221,7 +231,7 @@ class InspectionSession:
                                      inference_interval_ms=p.inference_interval_ms,
                                      max_inspection_ms=p.max_inspection_ms, max_invalid_frames=p.max_invalid_frames)
         manager = im.InspectionManager(
-            self.model.predict if ready else None,           # sin modelo: solo presencia (no clasifica)
+            self._classify if ready else None,               # sin modelo: solo presencia (no clasifica)
             self.model.threshold if ready else None,
             self.model.info.model_version if ready else None,
             session_id=self.session_id,
@@ -280,11 +290,23 @@ class InspectionSession:
         out["roi"] = list(self.roi)
         roi_image = ip.crop_roi(frame, self.roi)
         presence = self.detector.detect(roi_image)
+        self._presence = presence
         out["presence"] = presence.state
         result = self.manager.update(presence, roi_image, now_ms)
         if result is not None:
             return out | self._from_result(result)
         return out | self._from_state(presence)
+
+    def _classify(self, roi_image: np.ndarray) -> PredictionResult:
+        """Clasifica con la caja de la tapa del último fotograma analizado (si la hay)."""
+        presence = getattr(self, "_presence", None)
+        box = None
+        if presence is not None and presence.bbox is not None and presence.state == pdet.PRESENT:
+            side = roi_image.shape[0]
+            box = tuple(int(round(v * side)) for v in presence.bbox)
+            if box[2] <= 0 or box[3] <= 0:
+                box = None
+        return self.model.predict_cap(roi_image, box)
 
     def _from_result(self, r: ir.InspectionResult) -> dict:
         """Inspección terminada: se cuenta UNA vez (el gestor emite cada resultado una sola vez)."""

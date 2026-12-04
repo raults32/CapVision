@@ -1,0 +1,9 @@
+{
+  "class_mapping": {
+    "buenas": 1,
+    "malas": 0
+  },
+  "positive_class": "buenas",
+  "decision": "score >= umbral -> 1 (buenas, aprobada)",
+  "threshold": 0.5
+}

@@ -12,8 +12,8 @@ Requisitos previos:
 ## 1. Clonar el repositorio
 
 ```powershell
-git clone https://github.com/Sojito312/Seleccion-de-Taparoscas-con-computo-Bioinspirado.git
-cd Seleccion-de-Taparoscas-con-computo-Bioinspirado
+git clone https://github.com/raults32/CapVision.git
+cd CapVision
 ```
 
 ## 2. Crear el entorno virtual

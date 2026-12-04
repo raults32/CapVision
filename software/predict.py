@@ -229,7 +229,8 @@ class TaparroscaClassifier:
 
     # -- Pasos de la inferencia ----------------------------------------------
 
-    def prepare_input(self, image: np.ndarray, roi: ip.Rect | None = None) -> np.ndarray:
+    def prepare_input(self, image: np.ndarray, roi: ip.Rect | None = None,
+                      cap_box: ip.Rect | None = None) -> np.ndarray:
         """Imagen BGR validada -> lote ``(1, alto, ancho, 3)`` ``float32`` en [0, 255].
 
         Es exactamente la transformación de ``data_pipeline.make_dataset``:
@@ -238,7 +239,8 @@ class TaparroscaClassifier:
         """
         info = self.load()
         if info.preprocessing is not None:
-            rgb = preprocess_cap_image(image, size=info.input_size, crop=info.preprocessing, roi=roi)
+            rgb = preprocess_cap_image(image, size=info.input_size, crop=info.preprocessing, roi=roi,
+                                       cap_box=cap_box)
         else:
             rgb = ip.prepare_for_model(image, roi, info.input_size, info.aspect_strategy)
         return np.expand_dims(rgb.astype(np.float32), axis=0)
@@ -300,7 +302,7 @@ class TaparroscaClassifier:
         return self.predict_array(image, roi=roi, image_path=str(path), _start=start)
 
     def predict_array(self, image: np.ndarray, roi: ip.Rect | None = None, image_path: str | None = None,
-                      _start: float | None = None) -> PredictionResult:
+                      _start: float | None = None, cap_box: ip.Rect | None = None) -> PredictionResult:
         """Clasifica una imagen ya cargada (matriz NumPy BGR/gris/BGRA ``uint8``). No la modifica."""
         start = _start if _start is not None else time.perf_counter()
         context = {"image_path": image_path}
@@ -327,7 +329,7 @@ class TaparroscaClassifier:
 
         t0 = time.perf_counter()
         try:
-            batch = self.prepare_input(image, roi)
+            batch = self.prepare_input(image, roi, cap_box)
         except (ip.ImageError, ValueError) as exc:
             return self._error(config.STATUS_INVALID_IMAGE, f"No se pudo preprocesar la imagen: {exc}", start,
                                warnings=warnings, **context)

@@ -16,7 +16,10 @@ from pathlib import Path
 from software import config as sw
 
 PROJECT_ROOT = sw.PROJECT_ROOT
-DEFECT_THRESHOLD = 0.70
+# Rechaza si P(mala) >= 0.25, es decir, aprueba solo con P(buena) > 0.75.
+# Con 0.70 (antes) se aprobaba con P(buena) > 0.30 y pasaban 3 de 15 malas en test
+# (run_20261203_170926_clahe_bordes_tapa). Se puede cambiar con TAPAVISION_DEFECT_THRESHOLD.
+DEFECT_THRESHOLD = 0.25
 
 
 def _env(name: str, default, kind=str):

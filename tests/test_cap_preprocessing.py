@@ -64,7 +64,7 @@ def test_api_nueva_usa_clahe_y_umbral_de_defecto(tmp_path):
                                   preprocess_cap_image(image, size=(32, 32), crop=crop))
     encoded = cv2.imencode(".png", image)[1].tobytes()
     inspection = WebInspectionParams(stabilization_ms=0.0)
-    with TestClient(create_app(Settings(model_path=path, inspection=inspection))) as client:
+    with TestClient(create_app(Settings(model_path=path, inspection=inspection, defect_threshold=0.7))) as client:
         response = client.post("/api/predict", files={"image": ("tapa.png", encoded, "image/png")})
         assert response.status_code == 200
         assert response.json()["clase"] == "Mala"
@@ -94,3 +94,26 @@ def test_gradcam_guarda_un_png_con_un_lote_normalizado(tmp_path):
     images = np.random.default_rng(4).random((2, 32, 32, 3), dtype=np.float32)
     path = save_validation_gradcam(cnn, images, np.array([[0], [1]]), tmp_path / "cam.png")
     assert cv2.imread(str(path)).shape[:2] == (32, 64)
+
+
+def test_recorte_cuadrado_centrado_en_la_caja_de_la_tapa():
+    from software.preprocessing import square_around_box
+
+    region = np.zeros((200, 200), np.uint8)
+    region[90:110, 40:80] = 255                       # "tapa" de 40x20 cerca del borde izquierdo
+    out = square_around_box(region, (40, 90, 40, 20), margin=1.5)
+    assert out.shape == (60, 60)
+    ys, xs = np.nonzero(out == 255)
+    assert abs(xs.mean() - 29.5) <= 1 and abs(ys.mean() - 29.5) <= 1   # la tapa queda centrada
+
+
+def test_caja_de_presencia_solo_se_usa_con_focus_cap():
+    from software.preprocessing import CapROI, preprocess_cap_image
+
+    image = np.random.default_rng(4).integers(0, 256, (160, 160, 3), dtype=np.uint8)
+    plain = CapROI(size_ratio=1.0)
+    np.testing.assert_array_equal(preprocess_cap_image(image, crop=plain, cap_box=(10, 10, 30, 20)),
+                                  preprocess_cap_image(image, crop=plain))
+    focus = CapROI(size_ratio=1.0, focus_cap=True)
+    out = preprocess_cap_image(image, crop=focus, cap_box=(10, 10, 30, 20))
+    assert out.shape == (128, 128, 3) and out.dtype == np.float32

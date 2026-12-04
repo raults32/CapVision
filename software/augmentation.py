@@ -46,6 +46,16 @@ def build_augmentation(
         contrast: fracción de cambio de contraste (0.1 = ±10 %).
     """
     if normalized_input:
+        import os
+        if os.getenv("TAPAVISION_STRONG_AUG", "0").strip().lower() in ("1", "true", "si", "sí", "yes"):
+            layers = [
+                keras.layers.RandomFlip("horizontal", seed=seed, name="aug_espejo"),
+                keras.layers.RandomTranslation(0.06, 0.08, fill_mode=fill_mode, seed=seed, name="aug_traslacion"),
+                keras.layers.RandomZoom((-0.20, 0.08), fill_mode=fill_mode, seed=seed, name="aug_zoom"),
+                keras.layers.RandomBrightness(0.10, value_range=(0, 1), seed=seed, name="aug_brillo"),
+                keras.layers.RandomContrast(0.12, value_range=(0, 1), seed=seed, name="aug_contraste"),
+            ]
+            return keras.Sequential(layers, name="aumento_datos")
         layers = [
             keras.layers.RandomFlip("horizontal", seed=seed, name="aug_espejo"),
             keras.layers.RandomTranslation(0, 0.10, fill_mode=fill_mode, seed=seed, name="aug_traslacion"),

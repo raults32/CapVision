@@ -203,7 +203,7 @@ Todavía no se ha entrenado ninguna red neuronal, así que no existe ninguna cla
 
 ## Estructura de archivos
 ```
-Seleccion-de-Taparoscas-con-computo-Bioinspirado/
+CapVision/
 ├── captures/.gitkeep             # capturas de prueba de la cámara (no se suben a Git)
 ├── dataset/
 │   ├── buenas/.gitkeep           # imágenes originales de tapas aprobadas (no se suben a Git)
@@ -378,8 +378,8 @@ Compatibilidad verificada: TensorFlow 2.22 requiere `numpy>=1.26` y `keras>=3.12
 Guía completa y solución de errores: [docs/instalacion.md](docs/instalacion.md).
 
 ```powershell
-git clone https://github.com/Sojito312/Seleccion-de-Taparoscas-con-computo-Bioinspirado.git
-cd Seleccion-de-Taparoscas-con-computo-Bioinspirado
+git clone https://github.com/raults32/CapVision.git
+cd CapVision
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1          # CMD: .venv\Scripts\activate.bat
 python -m pip install -r requirements.txt
