@@ -45,6 +45,9 @@ def build_augmentation(
         brightness: fracción del rango 0-255 (0.1 = ±25 niveles aprox.).
         contrast: fracción de cambio de contraste (0.1 = ±10 %).
     """
+    # AUMENTO DE DATOS del modelo actual (entrada CLAHE + Sobel): variaciones al azar
+    # de cada foto de entrenamiento para que la red no memorice. Nunca se usa en
+    # validación, en el examen ni en la cámara en vivo.
     if normalized_input:
         import os
         if os.getenv("TAPAVISION_STRONG_AUG", "0").strip().lower() in ("1", "true", "si", "sí", "yes"):

@@ -13,6 +13,12 @@ Protecciones del conjunto de prueba:
   se documenta que el resultado ya no es una estimación independiente.
 
 Convención: buenas = 1 = clase positiva. FP = mala aprobada (error crítico).
+
+MAPA (EXAMEN FINAL):
+    predict_split() ...... la red responde las 40 fotos de prueba (sin aprender nada)
+    compute_metrics() .... exactitud, precisión, recall, F1, ROC-AUC, malas aprobadas...
+    evaluate_run() ....... examen completo: predicciones + métricas + gráficas + errores
+    promote_model() ...... copia el modelo aprobado a models/ (el que usa la app)
 """
 
 from __future__ import annotations
@@ -134,6 +140,10 @@ def confusion_matrix(y_true, scores, threshold: float) -> np.ndarray:
 # Predicción sobre un manifiesto
 # ---------------------------------------------------------------------------
 
+# =============================================================================
+# EXAMEN: la red responde las fotos de un conjunto (validation o test)
+# Con split='test' son las 40 fotos que la red nunca vio al entrenar.
+# =============================================================================
 def predict_split(model, split: str, splits_dir: Path, dataset_dir: Path,
                   batch_size: int = config.BATCH_SIZE, *, preprocessing: CapROI | None = None) -> list[dict]:
     """Scores del modelo para cada imagen del conjunto (sin aumento, orden fijo)."""
@@ -220,13 +230,16 @@ def evaluate_run(
                               "Repetir requiere --force-retest y el resultado dejará de ser independiente.")
     thr, thr_source = resolve_threshold(exp, split, threshold, allow_default_threshold)
 
+    # --- EXAMEN FINAL: cargar el modelo entrenado y responder las fotos del conjunto ---
     model = cnn.load_model(exp.best_model_path)
     preprocessing = CapROI.from_metadata(cfg.get("preprocessing", {}))
     preds = predict_split(model, split, splits_dir, dataset_dir, preprocessing=preprocessing)
     y = np.array([p["label"] for p in preds])
     s = np.array([p["score"] for p in preds])
+    # --- CALIFICACIÓN: comparar respuestas contra las etiquetas reales ---
     metrics = compute_metrics(y, s, thr)
 
+    # --- REPORTES: matriz de confusión, curva ROC, galería de errores ---
     out = exp.evaluation_dir
     out.mkdir(parents=True, exist_ok=True)
     _write_predictions(preds, out / f"predictions_{split}.csv")

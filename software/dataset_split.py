@@ -161,6 +161,11 @@ def _assign_class(group_ids: list[str], sizes: dict[str, int], ratios: dict[str,
     return result
 
 
+# =============================================================================
+# DIVISIÓN DEL DATASET: train (70%) / validation (15%) / test (15%)
+# Resultado actual: 182 / 41 / 40 fotos -> dataset/splits/*.csv
+# Se reparte por tapa física, para que la misma tapa no quede en dos conjuntos.
+# =============================================================================
 def split_records(
     records: list[dict],
     ratios: dict[str, float] | None = None,

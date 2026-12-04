@@ -15,6 +15,18 @@ Reglas que este módulo garantiza:
 - El aumento de datos y los pesos de clase se aplican/calculan solo con ``train``.
 - Cada corrida queda en ``experiments/<run_id>/`` (ver experiment_manager.py).
 - Un entrenamiento interrumpido (Ctrl+C) o con NaN nunca se marca como completado.
+
+MAPA: los pasos del entrenamiento están en ``train_model()`` con títulos "PASO":
+
+    PASO 1. Cargar fotos: 182 de entrenamiento (estudiar) y 41 de validación (repasar)
+    PASO 2. Preprocesamiento (CLAHE, recorte, Sobel) y aumento de datos
+    PASO 3. Pesos de clase (hay más buenas que malas)
+    PASO 4. Construir la CNN
+    PASO 5. Armar los lotes de imágenes
+    PASO 6. ENTRENAR: model.fit()  (retropropagación + Adam)
+    PASO 7. Guardar el mejor modelo
+
+El examen final con las 40 fotos de prueba NO está aquí: está en software/evaluate.py.
 """
 
 from __future__ import annotations
@@ -302,14 +314,35 @@ def train_model(
         raise TrainingError("La paciencia de EarlyStopping debe ser al menos 1.")
     size = (int(hp["image_size"][0]), int(hp["image_size"][1]))
     set_seeds(hp["random_seed"])
+
+    # =============================================================================
+    # PASO 1. CARGAR LAS FOTOS
+    # train      = 182 fotos -> la red ESTUDIA (ajusta sus pesos con ellas)
+    # validation =  41 fotos -> la red REPASA al final de cada época (no aprende de ellas)
+    # test       =  40 fotos -> EXAMEN FINAL: no se carga aquí (ver software/evaluate.py)
+    # La división 70/15/15 está en config.SPLIT_RATIOS y la hace software/dataset_split.py.
+    # =============================================================================
     info = preflight(splits_dir, dataset_dir, check_dataset=check_dataset, check_similar=check_similar)
     train_s, val_s = info["samples"]["train"], info["samples"]["validation"]
 
+    # =============================================================================
+    # PASO 2. PREPROCESAMIENTO Y AUMENTO DE DATOS
+    # Preprocesamiento (ROI, gris, CLAHE, recorte de la tapa, Sobel) -> software/preprocessing.py
+    # Aumento de datos (espejo, desplazamiento, zoom, brillo, contraste), SOLO para train
+    # -> software/augmentation.py
+    # =============================================================================
     preprocessing = CapROI.from_env()
     aug_block = build_augmentation(seed=hp["random_seed"], normalized_input=True) if hp["augmentation"] else None
+    # =============================================================================
+    # PASO 3. PESOS DE CLASE
+    # Hay más fotos buenas que malas: los errores en malas pesan más para compensar.
+    # =============================================================================
     counts = dp.class_counts(train_s)
     imbalanced = len(set(counts.values())) > 1
     weights = dp.compute_class_weights(train_s) if hp["class_weight"] and imbalanced else None
+    # =============================================================================
+    # PASO 4. CONSTRUIR LA CNN (Conv + MaxPool x3, Dense, sigmoide) -> software/model.py
+    # =============================================================================
     model = cnn.build_model((*size, config.IMAGE_CHANNELS), dropout_rate=hp["dropout_rate"], normalized_input=True)
     cnn.compile_model(model, learning_rate=hp["learning_rate"])
 
@@ -335,6 +368,11 @@ def train_model(
         for w in info["warnings"]:
             print(f"AVISO: {w}")
 
+    # =============================================================================
+    # PASO 5. ARMAR LOS LOTES DE IMÁGENES (software/data_pipeline.py: make_dataset)
+    # train_ds: 182 fotos, mezcladas y con aumento de datos.
+    # val_ds:    41 fotos, sin aumento (siempre iguales para comparar entre épocas).
+    # =============================================================================
     train_ds = dp.make_dataset(train_s, hp["batch_size"], training=True, augmentation=aug_block,
                                image_size=size, seed=hp["random_seed"], preprocessing=preprocessing)
     val_ds = dp.make_dataset(val_s, hp["batch_size"], training=False, image_size=size, preprocessing=preprocessing)
@@ -348,6 +386,12 @@ def train_model(
     exp.update(status=em.STATUS_RUNNING)
     start = time.perf_counter()
     status, error, crashed = em.STATUS_COMPLETED, None, False
+    # =============================================================================
+    # PASO 6. ENTRENAR (model.fit) -> aquí CORRE EL ALGORITMO (retropropagación + Adam)
+    # En cada época: la red ve las 182 fotos de train, se equivoca y ajusta sus pesos
+    # (retropropagación + Adam). Al final de la época repasa con las 41 de validation.
+    # EarlyStopping se detiene si validation deja de mejorar (ver build_callbacks).
+    # =============================================================================
     try:
         model.fit(train_ds, validation_data=val_ds, epochs=hp["epochs"], class_weight=weights,
                   callbacks=callbacks, shuffle=False, verbose=0)
@@ -375,6 +419,9 @@ def train_model(
     result = {"run_id": exp.run_id, "path": str(exp.path), "status": status, "error": error,
               "epochs_run": epochs_run, "max_epochs": hp["epochs"], "best_epoch": b_epoch,
               "best_val_loss": b_loss, "duration_s": duration}
+    # =============================================================================
+    # PASO 7. GUARDAR EL MEJOR MODELO -> experiments/<run_id>/best_model.keras
+    # =============================================================================
     if status == em.STATUS_COMPLETED:
         shutil.copy2(exp.checkpoint_path, exp.best_model_path)
         best = cnn.load_model(exp.best_model_path)

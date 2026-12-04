@@ -84,6 +84,9 @@ class PredictionStabilizer:
     def is_full(self) -> bool:
         return len(self.scores) >= self.window
 
+    # DECISIÓN FINAL: junta las predicciones de la misma tapa (en la app web, la MEDIANA
+    # de 3; ver backend/config.py) y la compara con el umbral. Un reflejo aislado no
+    # cambia el resultado.
     def decide(self, threshold: float, force: bool = False) -> StabilizedDecision | None:
         """Devuelve la decisión cuando la ventana está llena (o con ``force``, p. ej. por timeout).
 

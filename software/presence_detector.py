@@ -145,6 +145,7 @@ class PresenceDetector:
         n = self.params.calibration_frames
         if len(roi_frames) < max(3, n // 2):
             raise CalibrationError(f"Se necesitan al menos {max(3, n // 2)} fotogramas; se recibieron {len(roi_frames)}.")
+        # CALIBRAR EL FONDO: mediana de varias fotos de la caja vacía = "así se ve sin tapa"
         grays = np.stack([self._gray(f) for f in roi_frames])
         background = np.median(grays, axis=0).astype(np.float32)
         noise = float(np.mean(np.abs(grays - background)))
@@ -218,6 +219,7 @@ class PresenceDetector:
         ring = self._ring_mask()
         frame_ring = float(np.median(gray[ring]))
         gain = float(np.clip(self.background_ring / frame_ring, 0.5, 2.0)) if frame_ring > 1 else 1.0
+        # SUSTRACCIÓN DE FONDO: lo que cambió respecto a la caja vacía es la tapa
         diff = np.abs(gray * gain - self.background)
         mask = (diff > p.diff_threshold).astype(np.uint8) * 255
         k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (_odd(p.morph_kernel), _odd(p.morph_kernel)))

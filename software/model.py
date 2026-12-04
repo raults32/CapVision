@@ -84,15 +84,22 @@ def build_model(
     if not 0.0 <= dropout_rate < 1.0:
         raise ValueError("dropout_rate debe estar en [0, 1).")
 
+    # ENTRADA: imagen de 128x128x3 (en el modelo actual: gris CLAHE + Sobel X + Sobel Y)
     input_name = NORMALIZED_INPUT_NAME if normalized_input else "imagen_rgb"
     inputs = keras.Input(shape=tuple(int(d) for d in input_shape), name=input_name)
     x = inputs if normalized_input else keras.layers.Rescaling(1.0 / 255, name="normalizacion")(inputs)
+    # CAPAS CONVOLUCIONALES (parte bioinspirada: corteza visual)
+    # Cada filtro de 3x3 mira solo un pedacito de la imagen (campo receptivo).
+    # conv1 (32) -> bordes y estrías | conv2 (64) -> partes (aro, base) | conv3 (128) -> forma completa
+    # MaxPooling 2x2 se queda con la respuesta más fuerte y reduce la imagen a la mitad.
     for i, filters in enumerate(conv_filters, start=1):
         x = keras.layers.Conv2D(filters, (3, 3), padding="same", activation="relu", name=f"conv{i}")(x)
         x = keras.layers.MaxPooling2D((2, 2), name=f"maxpool{i}")(x)
-    x = keras.layers.GlobalAveragePooling2D(name="gap")(x)
+    # CLASIFICADOR: resume lo que vieron las capas y decide
+    x = keras.layers.GlobalAveragePooling2D(name="gap")(x)        # un número por mapa de características
     x = keras.layers.Dense(dense_units, activation="relu", name="densa")(x)
     x = keras.layers.Dropout(dropout_rate, name="dropout")(x)
+    # SALIDA: una neurona sigmoide -> probabilidad de que la tapa sea BUENA (0 a 1)
     outputs = keras.layers.Dense(1, activation="sigmoid", name="prob_buena")(x)
     return keras.Model(inputs, outputs, name=name)
 
@@ -119,6 +126,8 @@ def compile_model(
     """Compila con Adam + entropía cruzada binaria y las métricas del proyecto."""
     if learning_rate <= 0:
         raise ValueError("learning_rate debe ser positiva.")
+    # ALGORITMO DE APRENDIZAJE: Adam ajusta los pesos (retropropagación) para reducir la
+    # entropía cruzada binaria (qué tan lejos está la predicción de la etiqueta).
     model.compile(
         optimizer=keras.optimizers.Adam(learning_rate=learning_rate),
         loss=keras.losses.BinaryCrossentropy(),
